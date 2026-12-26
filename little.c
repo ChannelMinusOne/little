@@ -25,7 +25,9 @@ static void *room(long n) { return calloc(n + 64, 1); }
 static int V, D, L, H, T, N;                    // pieces, width, layers, heads, span, how many numbers in all
 static float *W, *G, *M, *S;                    // the numbers, their gradients, Adam's two memories
 static int *page;                               // T + 1 pieces to read
-static float *x, *h, *r, *qkv, *att, *o, *h2, *r2, *w, *g, *gq, *gw, *gs, *score;
+static float *x, *h, *r, *qkv, *att, *o, *h2, *r2, *w, *g, *gq, *gw, *gs, *score, *near, *near2;
+static int kind = 7;                            // 1: distance instead of places, 2 and 4: half of what attention and the wide layer see is the piece before
+void OUT(style)(int bits) { kind = bits; }
 
 static float *Wl(float *base, int l, int k) {   // where layer l keeps ask, tell, wide, back
   float *p = base + (V + T) * D + l * 12 * D * D;
@@ -98,13 +100,21 @@ static void level_back(float *restrict gr, const float *restrict y, const float 
   }
 }
 
+// Half of the numbers come from the piece before: it sees pairs without having to learn how to look.
+static void glance(const float *restrict from, float *restrict to, int n) {
+  for (int t = 0; t < n; t++) for (int j = 0; j < D; j++) to[t * D + j] = j < D / 2 ? (t ? from[(t - 1) * D + j] : 0) : from[t * D + j];
+}
+static void glance_back(float *y, int n) {
+  for (int t = 0; t < n; t++) for (int j = 0; j < D / 2; j++) y[t * D + j] = t + 1 < n ? y[(t + 1) * D + j] : 0;
+}
+
 int OUT(setup)(int v, int d, int l, int heads, int t, int training) {
   V = v; D = d; L = l; H = heads; T = t; N = (V + T) * D + L * 12 * D * D;
   W = room(4l * N);
   if (training) { G = room(4l * N); M = room(4l * N); S = room(4l * N); zero(G, N); zero(M, N); zero(S, N); }
   page = room(4l * (T + 1));
   x = room(4l * T * D); g = room(4l * T * D); gs = room(4l * T * D);
-  h = room(4l * (L + 1) * T * D); r = room(4l * (L + 1) * T); h2 = room(4l * L * T * D); r2 = room(4l * L * T);
+  h = room(4l * (L + 1) * T * D); r = room(4l * (L + 1) * T); h2 = room(4l * L * T * D); near = room(4l * L * T * D); near2 = room(4l * L * T * D); r2 = room(4l * L * T);
   qkv = room(4l * L * T * 3 * D); att = room(4l * L * H * T * T); o = room(4l * L * T * D); w = room(4l * L * T * 4 * D);
   gq = room(4l * T * 3 * D); gw = room(4l * T * 4 * D); score = room(4l * T * V);
   return N;
@@ -131,21 +141,24 @@ void OUT(born)(unsigned seed) {                 // starts it with random numbers
 
 static void forward(int n, int from) {          // reads the first n pieces of the page, gives scores for the places from `from` on
   const int Q = D / H; const float scale = 1.f / __builtin_sqrtf(Q);
-  for (int t = 0; t < n; t++) for (int j = 0; j < D; j++) x[t * D + j] = W[page[t] * D + j] + W[(V + t) * D + j];
+  for (int t = 0; t < n; t++) for (int j = 0; j < D; j++) x[t * D + j] = W[page[t] * D + j] + (kind & 1 ? 0 : W[(V + t) * D + j]);
   for (int l = 0; l < L; l++) {
     float *hl = h + l * T * D, *ql = qkv + l * T * 3 * D, *ol = o + l * T * D, *h2l = h2 + l * T * D, *wl = w + l * T * 4 * D;
     level(x, hl, r + l * T, n);
+    if (kind & 2) { glance(hl, near + l * T * D, n); hl = near + l * T * D; }
     zero(ql, n * 3 * D); mul(hl, Wl(W, l, 0), ql, n, D, 3 * D);
     zero(ol, n * D);
     for (int k = 0; k < H; k++) for (int t = 0; t < n; t++) {
+      const float far = kind & 1 && k < H - 1 ? 1.f / (2 << 2 * k) : 0;    // one head looks nearby, one farther, one farther still, one anywhere
       float *a = att + ((l * H + k) * T + t) * T, *q = ql + t * 3 * D + k * Q, best = -1e30f, sum = 0;
-      for (int s = 0; s <= t; s++) { const float *key = ql + s * 3 * D + D + k * Q; float v = 0; for (int j = 0; j < Q; j++) v += q[j] * key[j]; a[s] = v * scale; if (a[s] > best) best = a[s]; }
+      for (int s = 0; s <= t; s++) { const float *key = ql + s * 3 * D + D + k * Q; float v = 0; for (int j = 0; j < Q; j++) v += q[j] * key[j]; a[s] = v * scale - far * (t - s); if (a[s] > best) best = a[s]; }
       for (int s = 0; s <= t; s++) { a[s] = power(a[s] - best); sum += a[s]; }
       float *y = ol + t * D + k * Q;
       for (int s = 0; s <= t; s++) { const float *val = ql + s * 3 * D + 2 * D + k * Q; const float v = a[s] /= sum; for (int j = 0; j < Q; j++) y[j] += v * val[j]; }
     }
     mul(ol, Wl(W, l, 1), x, n, D, D);
     level(x, h2l, r2 + l * T, n);
+    if (kind & 4) { glance(h2l, near2 + l * T * D, n); h2l = near2 + l * T * D; }
     zero(wl, n * 4 * D); mul(h2l, Wl(W, l, 2), wl, n, D, 4 * D);
     for (int i = 0; i < n * 4 * D; i++) if (wl[i] < 0) wl[i] = 0;
     mul(wl, Wl(W, l, 3), x, n, 4 * D, D);
@@ -179,8 +192,8 @@ float OUT(read)(int n, float share) {
     mulT(wl, g, Wl(G, l, 3), n, 4 * D, D);
     zero(gw, n * 4 * D); mulB(g, Wl(W, l, 3), gw, n, 4 * D, D);
     for (int i = 0; i < n * 4 * D; i++) if (wl[i] <= 0) gw[i] = 0;
-    mulT(h2l, gw, Wl(G, l, 2), n, D, 4 * D);
-    zero(gs, n * D); mulB(gw, Wl(W, l, 2), gs, n, D, 4 * D); level_back(gs, h2l, r2 + l * T, g, n);
+    mulT(kind & 4 ? near2 + l * T * D : h2l, gw, Wl(G, l, 2), n, D, 4 * D);
+    zero(gs, n * D); mulB(gw, Wl(W, l, 2), gs, n, D, 4 * D); if (kind & 4) glance_back(gs, n); level_back(gs, h2l, r2 + l * T, g, n);
     mulT(ol, g, Wl(G, l, 1), n, D, D);
     zero(gs, n * D); mulB(g, Wl(W, l, 1), gs, n, D, D);
     zero(gq, n * 3 * D);
@@ -195,10 +208,10 @@ float OUT(read)(int n, float share) {
         for (int j = 0; j < Q; j++) dv[j] += u * go[j];
       }
     }
-    mulT(hl, gq, Wl(G, l, 0), n, D, 3 * D);
-    zero(gs, n * D); mulB(gq, Wl(W, l, 0), gs, n, D, 3 * D); level_back(gs, hl, r + l * T, g, n);
+    mulT(kind & 2 ? near + l * T * D : hl, gq, Wl(G, l, 0), n, D, 3 * D);
+    zero(gs, n * D); mulB(gq, Wl(W, l, 0), gs, n, D, 3 * D); if (kind & 2) glance_back(gs, n); level_back(gs, hl, r + l * T, g, n);
   }
-  for (int t = 0; t < n; t++) for (int j = 0; j < D; j++) { G[page[t] * D + j] += g[t * D + j]; G[(V + t) * D + j] += g[t * D + j]; }
+  for (int t = 0; t < n; t++) for (int j = 0; j < D; j++) { G[page[t] * D + j] += g[t * D + j]; if (!(kind & 1)) G[(V + t) * D + j] += g[t * D + j]; }
   return surprise;
 }
 

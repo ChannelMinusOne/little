@@ -1,4 +1,4 @@
-"""Raises one on a text and shows what it says along the way.   python try.py TEXT PIECES WIDTH LAYERS SPAN STEPS [RATE] [TURN] [BATCH] [LETTERS]"""
+"""Raises one on a text and shows what it says along the way.   python try.py TEXT PIECES WIDTH LAYERS SPAN STEPS [RATE] [TURN] [BATCH] [STYLE]"""
 import collections, ctypes, math, re, sys, time
 import random
 
@@ -6,7 +6,6 @@ text = open(sys.argv[1], encoding="utf-8").read()
 PIECES, D, L, T, STEPS = map(int, sys.argv[2:7])
 RATE = float(sys.argv[7]) if len(sys.argv) > 7 else 3e-3
 TURN = float(sys.argv[8]) if len(sys.argv) > 8 else 0
-if len(sys.argv) > 10: text = text[:int(sys.argv[10])]
 HEAT, B, H, SPLIT = .75, int(sys.argv[9]) if len(sys.argv) > 9 else 24, 4, re.compile(r"\n| ?[^\s]+|[^\S\n]")
 
 def pieces(text, n):
@@ -35,6 +34,8 @@ net = ctypes.CDLL("./little.so")
 for f in ("weights", "gradients", "scores", "next"): getattr(net, f).restype = ctypes.POINTER(ctypes.c_float)
 net.sheet.restype = ctypes.POINTER(ctypes.c_int); net.read.restype = ctypes.c_float
 net.read.argtypes = [ctypes.c_int, ctypes.c_float]; net.step.argtypes = [ctypes.c_float] * 5
+if len(sys.argv) > 10: net.style(int(sys.argv[10]))
+HELD = max(T + 1, len(told) // 12); unseen, told = told[-HELD:], told[:-HELD]      # a part it never reads, to see what it understood
 N = net.setup(V, D, L, H, T, 1); net.born(7); sheet = net.sheet(); dice = random.Random(1)
 print(f"{len(text):,} letters, {V} pieces, {len(told):,} pieces of text, {N:,} numbers", flush=True)
 
@@ -65,6 +66,13 @@ for s in range(STEPS + 1):
     slope = min(1, (s + 1) / 40) * (.05 + .95 * .5 * (1 + math.cos(math.pi * s / STEPS)))
     net.step(RATE * slope, .05, 1 - .9 ** (s + 1), 1 - .99 ** (s + 1), TURN * slope)
 took = time.time() - began - talk
+def lost(some):
+    n = all_ = 0
+    for a in range(0, len(some) - T, T // 2):
+        for i, p in enumerate(some[a:a + T + 1]): sheet[i] = p
+        all_ += net.read(T, 0.0) / T; n += 1
+    return all_ / max(1, n)
+print(f"=== surprise: {lost(told[:len(unseen)]):.3f} in what it read, {lost(unseen):.3f} in what it never saw")
 print(f"=== {took:.0f} s, {6 * N * B * T * STEPS / took / 1e9:.1f} billion a second")
 said = [say(line, 70, 100 + z) for z in range(8)]
 for a in said: print("*", " / ".join(a.strip().split("\n")))
