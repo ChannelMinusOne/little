@@ -16,7 +16,7 @@ createServer(async (q, a) => {
   } catch { a.writeHead(404); a.end(); }
 }).listen(8080);
 await mkdir("seen", { recursive: true });
-const phone = group === "phone";
+const phone = group === "phone" || group === "keep";
 const browser = await chromium.launch({ channel: "chrome" }), context = await browser.newContext(phone ? { viewport: { width: 360, height: 740 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true, acceptDownloads: true } : { viewport: { width: 1280, height: 900 }, acceptDownloads: true });
 const page = await context.newPage(), errors = [], outside = [];
 page.on("console", m => { if (m.type() === "error") errors.push(m.text()); else if (m.text().startsWith("- ")) console.log(m.text()); }); page.on("pageerror", e => errors.push(String(e.stack || e)));
@@ -87,6 +87,14 @@ if (group === "link") {                          // /little/#<the picture's name
   await context.route("https://pbs.twimg.com/**", r => { asked.push(r.request().url()); return r.request().url().includes("HaeTESTxIAAabc_") ? r.fulfill({ body: jpg, contentType: "image/jpeg", headers: { "access-control-allow-origin": "*" } }) : r.fulfill({ status: 404, body: "" }); });
   for (const h of ["HaeTESTxIAAabc_", "HaeNOTHERExxxx", "short", "<script>", "a".repeat(300)]) { await page.goto("about:blank"); errors.length = asked.length = 0; const t0 = Date.now(); await page.goto("http://localhost:8080/little/#" + h); await page.waitForFunction(() => little.state === "grown" && little.card, null, { timeout: 6000 }).catch(() => {}); console.log(`- #${h.slice(0, 20)}: ${Date.now() - t0} ms |`, await page.evaluate(() => [little.state, little.name, document.getElementById("says").textContent, document.getElementById("much").textContent].join(" | ")), asked, errors.slice(0, 3)); if (h.startsWith("HaeT")) await look("woken"); }
   await page.evaluate(() => { location.hash = "#HaeTESTxIAAabc_"; }); await page.waitForTimeout(3000); console.log("- the address changed on the open page:", await page.evaluate(() => little.state + " " + little.name));
+}
+if (group === "keep") {                          // saving and sending on a phone, also where files can't be saved
+  await context.addInitScript(() => { navigator.canShare = d => !!d.files; navigator.share = async d => { window.SENT = d.files[0]; }; });
+  if (!await give("short one", (await readFile("../texts/rab.txt", "utf8")).slice(0, 20000), "Rab")) process.exit(1);
+  console.log("- before saving: the copy is", await page.isVisible("#kept") ? "there" : "hidden", "| the send button is", await page.isVisible("#send") ? "there" : "hidden");
+  const got = page.waitForEvent("download"); await page.click("#save"); console.log("- saved as", (await got).suggestedFilename()); await page.waitForTimeout(500);
+  await page.click("#send"); await page.waitForFunction(() => window.SENT, null, { timeout: 9000 }).catch(() => {});
+  console.log("- after:", await page.evaluate(async () => { const same = async f => { const r = await Picture.read(f), o = r && r.intact && await unpack(r.bytes); return o ? o.name + ", same numbers " + o.weights.every((x, i) => x === one.weights[i]) : "nobody"; }, i = document.querySelector("#kept img"); return JSON.stringify({ copyVisible: !i.parentElement.hidden, copyWide: i.naturalWidth, copy: await same(await (await new Promise(r => { const x = new XMLHttpRequest(); x.open("GET", i.src); x.responseType = "blob"; x.onload = () => r(x.response); x.onerror = () => r(new Blob([])); x.send(); }))), sent: SENT ? SENT.name + " " + SENT.type + " " + SENT.size + ": " + await same(SENT) : "nothing", tooWide: document.documentElement.scrollWidth - innerWidth }); }), errors); await look("kept");
 }
 if (group === "live") {                          // the published page, with a picture that is on X:  node odd.mjs live 60 HafIaCUWMAA0ZOY
   const t0 = Date.now(); await page.goto("https://channelminusone.github.io/little/#" + (process.argv[4] || "HafIaCUWMAA0ZOY")); await page.waitForFunction(() => little.state === "grown" && little.card, null, { timeout: 20000 }).catch(() => {}); console.log(`- live: ${Date.now() - t0} ms |`, await page.evaluate(() => [little.state, little.name, document.getElementById("says").textContent, document.getElementById("much").textContent].join(" | ")), errors.slice(0, 3)); await page.waitForTimeout(1500); await look("live");

@@ -12,7 +12,7 @@
 <meta property="og:description" content="Give it something to read. In a few minutes it starts to talk, in the words you gave it. It grows up in your browser.">
 <meta property="og:image" content="https://channelminusone.github.io/little/card.jpg">
 <link rel="icon" href="icon.svg">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?2">
 </head>
 <body>
 <main>
@@ -51,7 +51,8 @@
       <h2>Keep it</h2>
       <p>The picture up there is the AI itself. Whoever has the file can open it on this page and talk to it.</p>
       <p class="warn">It can repeat what it read. If that was private, keep the picture to yourself.</p>
-      <div class="row"><button id="save" type="button" class="main">Save the picture</button><button id="again" type="button">Raise another</button></div>
+      <div class="row"><button id="save" type="button" class="main">Save the picture</button><button id="send" type="button" hidden>Send it to somebody</button><button id="again" type="button">Raise another</button></div>
+      <div id="kept" hidden><p class="small">If nothing was saved, hold your finger on this one and save it.</p><img width="1200" height="1200" alt="The picture that is the AI, ready to be saved"></div>
       <p class="small">Post it from a browser, or send it as a file. Apps that shrink pictures squash it, and a screenshot is only a photo of it.</p>
     </div>
   </div>
@@ -71,6 +72,6 @@
 <script src="portrait.js"></script>
 <script src="frame.js"></script>
 <script src="keep.js"></script>
-<script src="page.js?2"></script>
+<script src="page.js?3"></script>
 </body>
 </html>

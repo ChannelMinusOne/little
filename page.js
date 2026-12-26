@@ -171,7 +171,7 @@ $("name").onkeydown = e => { if (e.key === "Enter") $("raise").click(); };
 // ---- talking
 
 async function settle(own) {
-  $("give").hidden = true; $("life").hidden = false; $("growing").hidden = true; $("grown").hidden = false;
+  $("give").hidden = true; $("life").hidden = false; $("growing").hidden = true; $("grown").hidden = false; $("kept").hidden = true;
   look = looks(one.name); fur = hairs(one.weights); grown = 1; little.state = "grown"; little.name = one.name;
   shown = { name: one.name, raisedOn: one.from, marks: one.marks, done: true }; await pen; face();
   const code = await wasm;
@@ -193,14 +193,24 @@ $("more").onclick = () => reply("");
 
 function write(text) { one.marks.at(-1).text = firstLine(text, 60); face(); }   // what stands next to its last mark
 $("use").onclick = () => write($("says").textContent);
+async function picture() {                       // the one on the screen, as a file
+  clearTimeout(closing); mouth = 0; shut = false; face();
+  return new File([await Picture.write($("card"), await pack(one))], (one.name.normalize("NFKD").replace(/[^\w-]+/g, "") || "little") + ".jpg", { type: "image/jpeg" });
+}
+const TOUCH = matchMedia("(pointer: coarse)").matches;
+let kept = "";
 $("save").onclick = async () => {
   $("save").disabled = true;
   try {
-    clearTimeout(closing); mouth = 0; shut = false; face();
-    const blob = await Picture.write($("card"), await pack(one)), a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = (one.name.normalize("NFKD").replace(/[^\w-]+/g, "") || "little") + ".jpg"; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    const file = await picture(), a = document.createElement("a");
+    URL.revokeObjectURL(kept); kept = URL.createObjectURL(file); a.href = kept; a.download = file.name; a.click();
+    if (TOUCH) { $("kept").querySelector("img").src = kept; $("kept").hidden = false; }   // the browser inside an app often can't save files
   } finally { $("save").disabled = false; }
+};
+try { $("send").hidden = !(TOUCH && navigator.canShare?.({ files: [new File(["a"], "a.jpg", { type: "image/jpeg" })] })); } catch {}
+$("send").onclick = async () => {
+  $("send").disabled = true;
+  try { await navigator.share({ files: [await picture()] }); } catch {} finally { $("send").disabled = false; }
 };
 $("again").onclick = () => { $("life").hidden = true; $("give").hidden = false; little.state = "empty"; scrollTo(0, 0); };
 
