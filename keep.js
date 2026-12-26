@@ -44,7 +44,18 @@ function spread(steps, codes, size, N) {
   return w;
 }
 
-const through = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+async function through(bytes, stream, most = Infinity) {
+  const reader = new Blob([bytes]).stream().pipeThrough(stream).getReader(), parts = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read(); if (done) break;
+    if ((n += value.length) > most) { reader.cancel().catch(() => {}); throw Error("too much"); }
+    parts.push(value);
+  }
+  const all = new Uint8Array(n); let at = 0;
+  for (const p of parts) { all.set(p, at); at += p.length; }
+  return all;
+}
 
 async function pack(one) {                       // {weights, size, ...anything that fits in JSON}
   const { weights, words, ...rest } = one, head = await through(new TextEncoder().encode(JSON.stringify(rest)), new CompressionStream("deflate-raw"));
@@ -54,11 +65,25 @@ async function pack(one) {                       // {weights, size, ...anything 
   return out;
 }
 
+// Pictures come from strangers, so nothing in one is believed before it has been looked at.
+function honest(one, left) {                     // left: how many bytes there are for its weights
+  const whole = (x, low, high) => Number.isInteger(x) && x >= low && x <= high, line = (x, most) => typeof x === "string" && x.length <= most, s = one?.size;
+  if (!s || !whole(s.V, 2, 4096) || !whole(s.D, 8, 256) || !whole(s.L, 1, 6) || !whole(s.H, 1, 16) || s.D % s.H || !whole(s.T, 8, 256)) return false;
+  let many = 0, N = 0;
+  for (const [at, l] of rows(s)) { many++; N = at + l; }
+  return left >= many + Math.ceil(N * BITS / 8)
+    && Array.isArray(one.pieces) && one.pieces.length === s.V && one.pieces.every(p => p && line(p, 2000)) && one.pieces.includes("\n")
+    && line(one.name, 40) && one.name !== "" && line(one.from ?? "", 200) && whole(one.letters, 0, 1e10) && Number.isFinite(one.seconds) && one.seconds >= 0 && one.seconds < 1e7
+    && Array.isArray(one.marks) && one.marks.length > 0 && one.marks.length <= 12 && one.marks.every(m => m && Number.isFinite(m.seconds) && m.seconds >= 0 && m.seconds < 1e7 && line(m.text, 200) && m.height >= 0 && m.height <= 1);
+}
+
 async function unpack(bytes) {
-  if (String.fromCharCode(...bytes.subarray(0, 4)) !== "LTL1") return null;
+  if (bytes.length < 12 || String.fromCharCode(...bytes.subarray(0, 4)) !== "LTL1") return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset), a = 12 + view.getUint32(4), b = a + view.getUint32(8);
-  const one = JSON.parse(new TextDecoder().decode(await through(bytes.subarray(12, a), new DecompressionStream("deflate-raw"))));
-  one.words = await unpackWords(bytes.subarray(a, b));
+  if (b > bytes.length) return null;
+  const one = JSON.parse(new TextDecoder().decode(await through(bytes.subarray(12, a), new DecompressionStream("deflate-raw"), 4e6)));
+  if (!honest(one, bytes.length - b)) return null;
+  one.words = await unpackWords(await through(bytes.subarray(a, b), new DecompressionStream("deflate-raw"), 4e6));
   let many = 0, N = 0;
   for (const [at, l] of rows(one.size)) { many++; N = at + l; }
   one.weights = spread(bytes.subarray(b, b + many), bytes.subarray(b + many), one.size, N);

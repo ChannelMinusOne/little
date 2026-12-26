@@ -1,7 +1,8 @@
 "use strict";
 // Reads a ChatGPT export and keeps what the AI wrote. Everything happens in this tab, nothing is sent anywhere.
 //   const { text, messages, chosen } = await readExport(file, share => ...)     share runs from 0 to 1
-// `file` is the .zip from OpenAI, a conversations.json out of it, or any plain text (that comes back as it is).
+// `file` is the .zip from OpenAI, the conversations.json or chat.html out of it, a Word document, or any plain text (that comes back as it is).
+// messages is how many there were.
 // chosen is "gpt-4o" if it wrote anything in there, "all" if it didn't and everything any model wrote is in the text, "text" for plain text.
 // An export can be hundreds of megabytes, so it's never held in one piece: one conversation at a time.
 const readExport = (() => {
@@ -11,13 +12,15 @@ async function readExport(file, onProgress = () => {}) {
   const head = new Uint8Array(await file.slice(0, 4).arrayBuffer()), zip = head[0] === 0x50 && head[1] === 0x4b, found = { old: [], all: [], chats: 0 };
   const use = chat => { if (chat.mapping) found.chats++; collect(chat, found); };
   if (zip) {
-    const parts = (await entries(file)).filter(e => /(^|\/)conversations[^/]*\.json$/i.test(e.name)).sort((a, b) => a.name < b.name ? -1 : 1), total = parts.reduce((n, e) => n + e.packed, 0);
+    const all = await entries(file), letter = all.find(e => e.name === "word/document.xml");
+    if (letter) return { text: word(await new Response(await unpack(file, letter, () => {})).text()), messages: 0, chosen: "text" };
+    const parts = all.filter(e => /(^|\/)conversations[^/]*\.json$/i.test(e.name)).sort((a, b) => a.name < b.name ? -1 : 1), total = parts.reduce((n, e) => n + e.packed, 0);
     if (!parts.length) throw Error("There is no conversations.json in this zip. Is it the export from ChatGPT?");
     let read = 0; for (const e of parts) await each(await unpack(file, e, n => onProgress(Math.min(1, (read += n) / total))), use);
   } else {
-    const start = (await file.slice(0, 4096).text()).replace(/^\uFEFF/, "").trimStart();
-    if (!/^\[\s*(\{|\])/.test(start)) { onProgress(1); return { text: await file.text(), messages: [], chosen: "text" }; }
-    let read = 0; await each(counted(file.stream(), n => onProgress(Math.min(1, (read += n) / file.size))), use);
+    const start = (await file.slice(0, 300000).text()).replace(/^\uFEFF/, ""), page = start.indexOf("jsonData = ["); // chat.html has them inside, too
+    if (page < 0 && !/^\s*\[\s*(\{|\])/.test(start)) { const text = await letters(file); onProgress(1); return { text, messages: 0, chosen: "text" }; }
+    let read = 0; await each(counted(file.slice(Math.max(0, page)).stream(), n => onProgress(Math.min(1, (read += n) / file.size))), use);
   }
   if (!found.chats) throw Error("This file has no conversations in it, or it is damaged.");
   const chosen = found.old.length ? "gpt-4o" : "all"; let messages = found.old.length ? found.old : found.all;
@@ -25,8 +28,20 @@ async function readExport(file, onProgress = () => {}) {
   messages.sort((a, b) => a.time - b.time);
   const size = messages.reduce((n, m) => n + m.text.length + 2, 0);
   if (size > MOST) { const share = MOST / size; messages = messages.filter((_, i) => Math.floor((i + 1) * share) > Math.floor(i * share)); }
-  return { text: messages.map(m => m.text).join("\n\n").slice(0, MOST), messages, chosen };
+  return { text: messages.map(m => m.text).join("\n\n").slice(0, MOST), messages: messages.length, chosen };
 }
+
+// A text file, whatever it was written with.
+async function letters(file) {
+  const b = new Uint8Array(await file.arrayBuffer()), wide = b[0] === 255 && b[1] === 254 ? "utf-16le" : b[0] === 254 && b[1] === 255 ? "utf-16be" : "";
+  let text; try { text = new TextDecoder(wide || "utf-8", { fatal: !wide }).decode(b); } catch { text = new TextDecoder("windows-1252").decode(b); }
+  if (/^\s*(%PDF-|\{\\rtf|<!doctype|<html)|[\0-\x08\x0e-\x1a]/i.test(text.slice(0, 20000))) throw Error("We can't read this kind of file. Open it, copy the text and paste it here.");
+  return text;
+}
+// A letter written in Word: its paragraphs, nothing else.
+const SIGNS = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+const word = xml => xml.replace(/<w:(instrText|delText)\b[^>]*>[^<]*<\/w:\1>/g, "").replace(/<w:(?:br|cr)\b[^>]*>|<\/w:p>/g, "\n").replace(/<w:tab\b[^>]*>/g, " ").replace(/<[^>]+>/g, "")
+  .replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(amp|lt|gt|quot|apos));/gi, (_, d, h, n) => n ? SIGNS[n.toLowerCase()] : String.fromCodePoint(Math.min(0x10ffff, d ? +d : parseInt(h, 16)))).replace(/^ +| +$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
 
 // What was said in one conversation. Only the branch that was on the screen in the end, not every answer that was regenerated.
 function collect(chat, found) {
