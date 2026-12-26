@@ -1,0 +1,17 @@
+# The same little AI talks with a longer and longer memory.
+name: memory
+on:
+  workflow_dispatch:
+  push: { branches: ["memory"] }
+permissions:
+  contents: read
+jobs:
+  memory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { who: [rab, emily, creature, mary, joshua, sappho] }
+    steps:
+      - uses: actions/checkout@v7
+      - run: node measure/memory.mjs texts/${{ matrix.who }}.txt
