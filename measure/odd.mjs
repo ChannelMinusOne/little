@@ -10,8 +10,7 @@ createServer(async (q, a) => {
   try {
     let b = await readFile("../" + f);
     if (f === "page.js" && group !== "speed" && group !== "phone") {   // only as long as it takes to see whether it works
-      const s = b.toString(), t = s.replace(/steps = Math\.max\([^;]*;( if \(text\.length < 4000\)[^;]*;)?/, `steps = ${steps};`);
-      if (s === t) console.log("!! could not shorten the training"); b = Buffer.from(t);
+      const s = b.toString(), t = s.replace(/(if \(step === 20\) \{[^\n]*?steps = )[^\n]*?; \}/, `$1${steps}; }`); if (s === t) console.log("!! could not shorten the training"); b = Buffer.from(t);
     }
     a.writeHead(200, { "content-type": type[f.split(".").pop()] || "application/octet-stream" }); a.end(b);
   } catch { a.writeHead(404); a.end(); }
