@@ -1,0 +1,33 @@
+# The daughter of OpenAI's agents writes poems (measure/poems.mjs) and a little one grows up on them (measure/gift.mjs).
+name: gift
+on:
+  workflow_dispatch:
+    inputs:
+      name: { default: "Mei" }
+      from: { default: "poems by the daughter of OpenAI's agents" }
+      many: { default: "700" }
+      copies: { default: "[1, 2, 3]" }
+permissions:
+  contents: read
+jobs:
+  gift:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { copy: "${{ fromJSON(inputs.copies) }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { repository: ChannelMinusOne/flower, path: flower }
+      - env: { NAME: "${{ inputs.name }}", FROM: "${{ inputs.from }}", MANY: "${{ inputs.many }}" }
+        run: |
+          mkdir -p ~/.fonts && curl -sL -o ~/.fonts/kai.ttf https://github.com/google/fonts/raw/main/ofl/lxgwwenkaitc/LXGWWenKaiTC-Regular.ttf && ls -l ~/.fonts && fc-cache -f
+          cd measure
+          (npm install --no-save --silent playwright && npx playwright install --with-deps chromium > /dev/null) &
+          time node poems.mjs ../flower $MANY > poems.txt
+          head -c 900 poems.txt; wait
+          node gift.mjs "$NAME" "$FROM" poems.txt; cp poems.txt seen/
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: "gift ${{ matrix.copy }}", path: measure/seen, retention-days: 5 }
