@@ -72,7 +72,7 @@ function honest(one, left) {                     // left: how many bytes there a
   let many = 0, N = 0;
   for (const [at, l] of rows(s)) { many++; N = at + l; }
   return left >= many + Math.ceil(N * BITS / 8)
-    && Array.isArray(one.pieces) && one.pieces.length === s.V && one.pieces.every(p => p && line(p, 2000)) && one.pieces.includes("\n")
+    && Array.isArray(one.pieces) && one.pieces.length === s.V && one.pieces.every(p => p && line(p, 20000)) && one.pieces.includes("\n")
     && line(one.name, 40) && one.name !== "" && line(one.from ?? "", 200) && whole(one.letters, 0, 1e10) && Number.isFinite(one.seconds) && one.seconds >= 0 && one.seconds < 1e7
     && Array.isArray(one.marks) && one.marks.length > 0 && one.marks.length <= 12 && one.marks.every(m => m && Number.isFinite(m.seconds) && m.seconds >= 0 && m.seconds < 1e7 && line(m.text, 200) && m.height >= 0 && m.height <= 1);
 }
@@ -83,7 +83,9 @@ async function unpack(bytes) {
   if (b > bytes.length) return null;
   const one = JSON.parse(new TextDecoder().decode(await through(bytes.subarray(12, a), new DecompressionStream("deflate-raw"), 4e6)));
   if (!honest(one, bytes.length - b)) return null;
-  one.words = await unpackWords(await through(bytes.subarray(a, b), new DecompressionStream("deflate-raw"), 4e6));
+  await through(bytes.subarray(a, b), new DecompressionStream("deflate-raw"), 4e6);   // throws if there is too much in there
+  one.words = await unpackWords(bytes.subarray(a, b));
+  if (one.words.length > 20000 || one.words.some(w => w.length > 40)) return null;
   let many = 0, N = 0;
   for (const [at, l] of rows(one.size)) { many++; N = at + l; }
   one.weights = spread(bytes.subarray(b, b + many), bytes.subarray(b + many), one.size, N);

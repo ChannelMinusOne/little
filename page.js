@@ -56,14 +56,18 @@ fetch("texts/texts.json").then(r => r.json()).then(list => {
 
 let shown = { name: "", raisedOn: "", marks: [], done: false };
 const pen = Frame.ready("");
+let slow = 0;                                   // how long one drawing takes here, in milliseconds
 function face() {                               // the same drawing while it grows and as the picture you keep
   if (!fur) return;
+  const t = performance.now();
   Frame.draw($("card"), { ...shown, hairs: fur, look, grown, mouth, blink: shut });
+  slow = slow ? .7 * slow + .3 * (performance.now() - t) : performance.now() - t;
 }
 setInterval(() => { if (fur && little.state === "grown" && !mouth && !document.hidden) { shut = true; face(); setTimeout(() => { shut = false; face(); }, 150); } }, 5200);
 let closing;
 function says(text, moves = 5) {
   $("says").textContent = text; clearTimeout(closing);
+  if (slow > 90) moves = 0;                     // drawing keeps it from learning
   let k = 0; const move = () => { mouth = ++k > moves ? 0 : k % 2 ? .9 : .25; face(); if (mouth) closing = setTimeout(move, 170); }; move();
 }
 const firstLine = (text, most) => {
@@ -84,7 +88,7 @@ function sorry(why) {                            // nothing half-grown stays on 
 async function raise(text, name, from) {
   if (little.state === "growing") return;
   text = text.replace(/\r\n?/g, "\n").replace(/[^\S\n]+/g, " ").replace(/\n{3,}/g, "\n\n").trim() + "\n";
-  if (text.length < 300) { much(); $("text").focus(); return; }
+  if (text.length < 300) { much(); if (text.length < 2) $("much").textContent = "Give it something to read first."; $("text").focus(); return; }
   look = looks(name); fur = null; grown = 0; little.state = "growing"; little.name = name; little.said = [];
   $("give").hidden = true; $("life").hidden = false; $("growing").hidden = false; $("grown").hidden = true; $("enough").hidden = true;
   shown = { name, raisedOn: from, marks: [], done: false }; $("says").textContent = ""; $("bar").style.width = "0"; $("age").textContent = `${name} opens its eyes …`; scrollTo(0, 0);

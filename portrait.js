@@ -30,8 +30,9 @@ function portrait(c, x, y, R, some, look, grown = 1, mouth = 0, blink = false) {
   c.fillStyle = `hsl(${hue} 34% 34%)`; c.beginPath();
   for (let i = 0; i <= 120; i++) { const a = i / 60 * Math.PI, e = edge(a > Math.PI ? a - 2 * Math.PI : a) * R; c.lineTo(Math.sin(a) * e * wide, -Math.cos(a) * e); }
   c.fill();
-  for (let i = HAIRS - 1; i >= 0; i--) {         // from the rim to the middle
-    const p = Math.sqrt((i + .5) / HAIRS), a0 = i * 2.399963, a = Math.atan2(Math.sin(a0), Math.cos(a0));
+  const many = Math.round(HAIRS * (.3 + .7 * grown));   // its fur gets thicker
+  for (let i = many - 1; i >= 0; i--) {          // from the rim to the middle
+    const p = Math.sqrt((i + .5) / many), a0 = i * 2.399963, a = Math.atan2(Math.sin(a0), Math.cos(a0));
     const n0 = some[i * 4], n1 = some[i * 4 + 1], n2 = some[i * 4 + 2], n3 = some[i * 4 + 3];
     const e = edge(a) * R * p, px = Math.sin(a) * e * wide, py = -Math.cos(a) * e;
     const way = a + (n0 * .34 + .16 * Math.sin(a)) * (.5 + .5 * p), len = long * (.62 + .2 * n1) * (.55 + .45 * p);
