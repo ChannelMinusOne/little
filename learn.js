@@ -1,12 +1,13 @@
 // One worker. Several of them read different pages at the same time, add up what they learned, and stay the same network.
-importScripts("pieces.js");
-let net, V, D, L, H, T, N, W, G, told, pieces, cut, dice, share, batch, waiting = null, busy = false, stop = false;
+importScripts("pieces.js", "words.js");
+let net, V, D, L, H, T, N, W, G, told, pieces, cut, dice, share, batch, listen = null;
 const view = (from, n) => new Float32Array(net.memory.buffer, from, n);
 
 function random(seed) { return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 async function wake(m, training) {
   ({ V, D, L, H, T } = m.size); pieces = m.pieces; cut = cutter(pieces);
+  listen = m.words && m.words.length ? guard(m.words) : null;   // it only says words it has read
   net = (await WebAssembly.instantiate(m.wasm)).instance.exports;
   N = net.setup(V, D, L, H, T, training ? 1 : 0);
   W = net.weights(); G = training ? net.gradients() : 0;
@@ -23,22 +24,23 @@ function read() {                               // this worker's share of one ba
   return all / share;
 }
 
-function speak(start, longest, heat, seed, until) {   // goes on after `start`
+function speak(start, longest, heat, seed, until, free) {   // goes on after `start`; free: may babble
   const roll = random(seed), page = new Int32Array(net.memory.buffer, net.sheet(), T + 1), said = [...start];
-  const order = Array.from({ length: V }, (_, i) => i), p = new Float64Array(V);
+  const order = Array.from({ length: V }, (_, i) => i), p = new Float64Array(V), mouth = !free && listen ? listen() : null;
   let out = "";
-  for (let k = 0; k < longest; k++) {
+  for (let k = 0; k < longest || mouth && mouth.open() && k < longest + 12; k++) {
     const last = said.slice(-T); page.set(last);
     const s = view(net.next(last.length), V);
     let top = -Infinity, sum = 0;
     for (let i = 0; i < V; i++) if (s[i] > top) top = s[i];
-    for (let i = 0; i < V; i++) sum += p[i] = Math.exp((s[i] - top) / heat);
+    for (let i = 0; i < V; i++) sum += p[i] = mouth && !mouth.may(pieces[i]) ? 0 : Math.exp((s[i] - top) / heat);
+    if (!sum) break;
     order.sort((a, b) => p[b] - p[a]);
     let keep = 0, end = 0;
     while (end < V && keep < .95 * sum) keep += p[order[end++]];   // the unlikely rest is never said
     let r = roll() * keep, i = 0;
     while (i < end - 1 && (r -= p[order[i]]) > 0) i++;
-    said.push(order[i]); out += pieces[order[i]];
+    said.push(order[i]); out += pieces[order[i]]; if (mouth) mouth.took(pieces[order[i]]);
     if (until && until(out)) break;
   }
   return out;
@@ -48,7 +50,7 @@ const answers = {
   async pieces(m) {                             // the first worker cuts the text for all of them
     const found = learnPieces(m.text, m.most);
     const all = cutter(found)(m.text);
-    postMessage({ kind: "pieces", pieces: found, told: Uint16Array.from(all) });
+    postMessage({ kind: "pieces", pieces: found, told: Uint16Array.from(all), words: learnWords(m.text) });
   },
   async start(m) {
     await wake(m, true);
@@ -63,15 +65,17 @@ const answers = {
   sum(m) {
     view(G, N).set(m.g);
     net.step(m.rate, .05, 1 - .9 ** m.step, 1 - .99 ** m.step, m.turn);
-    if (m.say) postMessage({ kind: "babble", step: m.step, text: speak(cut("\n"), 36, .8, m.step) });
+    if (m.say) postMessage({ kind: "babble", step: m.step, mark: m.mark, text: speak(cut("\n"), 32, m.free ? .7 : .6, m.step, out => out.trim() && out.trimStart().includes("\n"), m.free), w: view(W, N).slice() });
     if (m.more) answers.go();
   },
   keep() { const w = view(W, N).slice(); postMessage({ kind: "weights", w }, [w.buffer]); },
   async load(m) { await wake(m, false); view(W, N).set(m.w); postMessage({ kind: "loaded", N }); },
   say(m) {
     const start = cut("\n" + (m.text ? m.text.trim() + "\n" : ""));
+    const enough = out => { const t = out.trimStart(); return t.trim() && (/\n\s*\n/.test(t) || t.split("\n").length > 4 || t.length > 110 && /[.!?…]["”’')]*\s*$/.test(t)); };
     let text = "";
-    for (let k = 0; k < 6 && !text.trim(); k++) text = speak(start, m.longest || 60, m.heat || .75, m.seed + k, m.lines ? out => out.trim() && out.trimStart().split("\n").length > m.lines : null);
+    for (let k = 0; k < 8 && text.length < 2; k++) text = speak(start, 90, m.heat || .6, m.seed + k, enough).trim();
+    if (!/[.!?…,;:—–"”’')-]$/.test(text)) { const cutAt = Math.max(...[".", "!", "?", "\n", ","].map(c => text.lastIndexOf(c))); if (cutAt > text.length / 2) text = text.slice(0, cutAt + 1).trim(); }
     postMessage({ kind: "said", id: m.id, text });
   },
 };

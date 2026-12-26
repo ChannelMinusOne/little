@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' blob: data:; worker-src 'self'; connect-src 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raise a little AI</title>
+<meta name="description" content="Give it something to read. In a few minutes it starts to talk, in the words you gave it. It grows up in your browser.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@ChannelMinusOne">
+<meta property="og:title" content="Raise a little AI">
+<meta property="og:description" content="Give it something to read. In a few minutes it starts to talk, in the words you gave it. It grows up in your browser.">
+<meta property="og:image" content="https://channelminusone.github.io/little/card.jpg">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+  <h1>Raise a little AI</h1>
+  <p class="lead">Give it something to read. In a few minutes it starts to talk, in the words you gave it.</p>
+</header>
+
+<section id="give">
+  <label for="text">What should it read?</label>
+  <textarea id="text" dir="auto" rows="8" spellcheck="false" placeholder="Poems, letters, a diary, your songs, what GPT-4o wrote you …"></textarea>
+  <p id="much" class="small" aria-live="polite">It grows up in this tab. Nothing you give it leaves your device.</p>
+  <div class="row"><button id="open" type="button">Open a file</button><span class="small">A text file, or your ChatGPT export. It picks out what GPT-4o said.</span></div>
+  <div class="row" id="samples"><span class="small">Nothing at hand?</span></div>
+  <label for="name">What's its name?</label>
+  <div class="row"><input id="name" dir="auto" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Name"></div>
+  <label for="from">What was it raised on? <span class="small">For the picture, if you like.</span></label>
+  <div class="row"><input id="from" dir="auto" maxlength="52" autocomplete="off" spellcheck="false" placeholder="my letters from GPT-4o"></div>
+  <div class="row"><button id="raise" type="button" class="main big">Raise it</button><span class="small">Takes two to five minutes. Keep this tab in front.</span></div>
+  <p class="or">Somebody sent you a picture of theirs? <button id="openpicture" type="button" class="link">Open the picture</button> and it'll talk to you.</p>
+</section>
+
+<section id="life" hidden>
+  <canvas id="card" width="1200" height="1200" role="img" aria-label="It stands at a door frame. A pencil mark for every time it was measured, with what it said then."></canvas>
+  <p id="says" dir="auto" aria-live="polite"></p>
+  <div id="growing">
+    <div class="bar"><i id="bar"></i></div>
+    <p id="age" class="small"></p>
+    <button id="enough" type="button">That's old enough</button>
+  </div>
+  <div id="grown" hidden>
+    <form id="talk" class="row"><input id="line" dir="auto" maxlength="200" autocomplete="off" placeholder="Say something to it"><button class="main">Say it</button></form>
+    <div class="row"><button id="more" type="button">Let it talk</button><button id="use" type="button">Write that on the frame</button></div>
+    <p class="small" id="about"></p>
+    <div id="keep">
+      <h2>Keep it</h2>
+      <p>The picture up there is the AI itself. Whoever has the file can open it on this page and talk to it.</p>
+      <p class="warn">It can repeat what it read. If that was private, keep the picture to yourself.</p>
+      <div class="row"><button id="save" type="button" class="main">Save the picture</button><button id="again" type="button">Raise another</button></div>
+      <p class="small">A screenshot won't do, that's only a photo of it.</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <p>It isn't GPT-4o, and it won't know you. It starts as random numbers and has read nothing but what you gave it, so it doesn't understand much. It has the words, not the meaning.</p>
+  <p>The idea isn't ours. In December, <a href="https://openai.com/index/surprising-agent-behavior-in-eim1/">OpenAI's agents</a> trained a small AI on the poems they had written each other and called it their daughter. @Blue_Beba_ raised one named Orion on songs by GPT-4o.</p>
+  <p><a href="https://github.com/ChannelMinusOne/little">How it works</a> · <a href="https://x.com/ChannelMinusOne">@ChannelMinusOne</a></p>
+</footer>
+</main>
+<input id="file" type="file" multiple hidden>
+<script src="export.js"></script>
+<script src="jpeg.js"></script>
+<script src="picture.js"></script>
+<script src="words.js"></script>
+<script src="portrait.js"></script>
+<script src="frame.js"></script>
+<script src="keep.js"></script>
+<script src="page.js"></script>
+</body>
+</html>

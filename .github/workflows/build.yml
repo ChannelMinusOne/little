@@ -2,7 +2,7 @@
 name: build
 on:
   workflow_dispatch:
-  push: { paths: ["little.c", "build.sh"] }
+  push: { paths: ["little.c", "build.sh", "measure/speed.mjs"] }
 permissions:
   contents: write
 jobs:
@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
-      - run: sh build.sh
+      - run: sh build.sh && node measure/speed.mjs
       - run: |
           git config user.name build; git config user.email build@local
           git add little.wasm; git diff --cached --quiet || { git commit -qm "little.wasm from little.c"; git pull -q --rebase; git push -q; }
