@@ -1,6 +1,6 @@
 // One worker. Several of them read different pages at the same time, add up what they learned, and stay the same network.
 importScripts("pieces.js", "words.js");
-let net, V, D, L, H, T, N, W, G, told, pieces, cut, dice, share, batch, listen = null;
+let net, V, D, L, H, T, N, W, G, told, pieces, cut, dice, share, batch, listen = null, lately = [];
 const view = (from, n) => new Float32Array(net.memory.buffer, from, n);
 
 function random(seed) { return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -27,13 +27,15 @@ function read() {                               // this worker's share of one ba
 function speak(start, longest, heat, seed, until, free) {   // goes on after `start`; free: may babble
   const roll = random(seed), page = new Int32Array(net.memory.buffer, net.sheet(), T + 1), said = [...start];
   const order = Array.from({ length: V }, (_, i) => i), p = new Float64Array(V), mouth = !free && listen ? listen() : null;
+  const times = new Map();                      // three pieces in the same order again: ten times less likely, every time
   let out = "", sure = 0, many = 0;
   for (let k = 0; k < longest || mouth && mouth.open() && k < longest + 12; k++) {
     const last = said.slice(-T); page.set(last);
     const s = view(net.next(last.length), V);
+    const two = said.length > 1 ? (said[said.length - 2] * V + said[said.length - 1]) * V : 0;
     let top = -Infinity, sum = 0;
     for (let i = 0; i < V; i++) if (s[i] > top) top = s[i];
-    for (let i = 0; i < V; i++) sum += p[i] = mouth && !mouth.may(pieces[i]) ? 0 : Math.exp((s[i] - top) / heat);
+    for (let i = 0; i < V; i++) sum += p[i] = mouth && !mouth.may(pieces[i]) ? 0 : Math.exp((s[i] - top) / heat) * (free ? 1 : .1 ** (times.get(two + i) || 0));
     if (!sum) break;
     order.sort((a, b) => p[b] - p[a]);
     let keep = 0, end = 0;
@@ -42,6 +44,7 @@ function speak(start, longest, heat, seed, until, free) {   // goes on after `st
     while (i < end - 1 && (r -= p[order[i]]) > 0) i++;
     let all = 0; for (let j = 0; j < V; j++) all += Math.exp(s[j] - top);
     sure += s[order[i]] - top - Math.log(all); many++;            // how likely it finds what it just said
+    times.set(two + order[i], (times.get(two + order[i]) || 0) + 1);
     said.push(order[i]); out += pieces[order[i]]; if (mouth) mouth.took(pieces[order[i]]);
     if (until && until(out)) break;
   }
@@ -84,13 +87,15 @@ const answers = {
     if (m.more) answers.go();
   },
   keep() { const w = view(W, N).slice(); postMessage({ kind: "weights", w }, [w.buffer]); },
-  async load(m) { await wake(m, false); view(W, N).set(m.w); postMessage({ kind: "loaded", N }); },
+  async load(m) { await wake(m, false); lately = []; view(W, N).set(m.w); postMessage({ kind: "loaded", N }); },
   say(m) {                                      // it thinks of eight things and says the one it finds likeliest
     const start = cut("\n" + (m.text ? m.text.trim() + "\n" : "")); let best = "", most = -Infinity;
     for (let k = 0; k < (m.tries || 8); k++) {
       const text = tidy(speak(start, 64, m.heat || .6, m.seed + k, whole));
-      if (text.length > 1 && speak.sure > most) { most = speak.sure; best = text; }
+      const sure = speak.sure - (lately.includes(text.slice(0, 12)) ? 1 : 0);   // and it doesn't like to begin the same way twice
+      if (text.length > 1 && sure > most) { most = sure; best = text; }
     }
+    lately = [best.slice(0, 12), ...lately].slice(0, 12);
     postMessage({ kind: "said", id: m.id, text: best });
   },
 };
