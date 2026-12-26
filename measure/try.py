@@ -39,10 +39,10 @@ HELD = max(T + 1, len(told) // 12); unseen, told = told[-HELD:], told[:-HELD]   
 N = net.setup(V, D, L, H, T, 1); net.born(7); sheet = net.sheet(); dice = random.Random(1)
 print(f"{len(text):,} letters, {V} pieces, {len(told):,} pieces of text, {N:,} numbers", flush=True)
 
-def say(start, n, seed, heat=HEAT):
+def say(start, n, seed, heat=HEAT, back=T):
     d = random.Random(seed); s = list(start)
     for _ in range(n):
-        last = s[-T:]
+        last = s[-back:]
         for i, p in enumerate(last): sheet[i] = p
         z = net.next(len(last)); z = [z[i] / heat for i in range(V)]; top = max(z); z = [math.exp(a - top) for a in z]
         order = sorted(range(V), key=lambda i: -z[i]); total = sum(z); keep = 0; pick = []
@@ -74,8 +74,10 @@ def lost(some):
     return all_ / max(1, n)
 print(f"=== surprise: {lost(told[:len(unseen)]):.3f} in what it read, {lost(unseen):.3f} in what it never saw")
 print(f"=== {took:.0f} s, {6 * N * B * T * STEPS / took / 1e9:.1f} billion a second")
-said = [say(line, 70, 100 + z) for z in range(8)]
-for a in said: print("*", " / ".join(a.strip().split("\n")))
-joined = "\n".join(said); words = re.findall(r"[^\W\d_]+", joined); known = set(re.findall(r"[^\W\d_]+", text))
-grams = [joined[i:i + 30] for i in range(len(joined) - 30)]
-print(f"words it knows from the text: {sum(w in known for w in words) / max(1, len(words)):.0%}; runs of 30 letters copied from it: {sum(g in text for g in grams) / max(1, len(grams)):.0%}")
+known = set(re.findall(r"[^\W\d_]+", text))
+for heat in (.5, .7):
+    for back in (5, 8, 12, 20, T):               # how far back it may look while it speaks
+        said = [say(line, 60, 100 + z, heat, back) for z in range(12)]
+        joined = "\n".join(said); words = re.findall(r"[^\W\d_]+", joined); grams = [joined[i:i + 30] for i in range(len(joined) - 30)]
+        print(f"=== heat {heat}, looks back {back}: {sum(w in known for w in words) / max(1, len(words)):.0%} real words, {sum(g in text for g in grams) / max(1, len(grams)):.0%} of the runs of 30 letters copied")
+        for a in said[:4]: print("*", " / ".join(a.strip().split("\n")))
