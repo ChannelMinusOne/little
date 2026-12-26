@@ -24,13 +24,14 @@ function read() {                               // this worker's share of one ba
   return all / share;
 }
 
+const BACK = 8;                                 // while it speaks it only remembers the last eight pieces. With more it would recite what it read
 function speak(start, longest, heat, seed, until, free) {   // goes on after `start`; free: may babble
   const roll = random(seed), page = new Int32Array(net.memory.buffer, net.sheet(), T + 1), said = [...start];
   const order = Array.from({ length: V }, (_, i) => i), p = new Float64Array(V), mouth = !free && listen ? listen() : null;
   const times = new Map();                      // three pieces in the same order again: ten times less likely, every time
   let out = "", sure = 0, many = 0;
   for (let k = 0; k < longest || mouth && mouth.open() && k < longest + 12; k++) {
-    const last = said.slice(-T); page.set(last);
+    const last = said.slice(-(free ? T : BACK)); page.set(last);
     const s = view(net.next(last.length), V);
     const two = said.length > 1 ? (said[said.length - 2] * V + said[said.length - 1]) * V : 0;
     let top = -Infinity, sum = 0;

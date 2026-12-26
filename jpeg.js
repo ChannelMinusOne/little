@@ -14,7 +14,7 @@ function huffman(counts, symbols) { // 16-bit lookup: length << 8 | symbol
 function readJpeg(d) {
   if (d[0] !== 0xff || d[1] !== 0xd8) throw Error("not a JPEG file");
   const quant = [], dc = [], ac = [];
-  let frame, restart = 0, p = 2;
+  let frame, restart = 0, scans = 0, p = 2;
   for (;;) {
     while (d[p] === 0xff && d[p + 1] === 0xff) p++;
     if (d[p] !== 0xff) throw Error("broken JPEG file");
@@ -36,6 +36,7 @@ function readJpeg(d) {
       restart = d[q] << 8 | d[q + 1];
     } else if (marker >= 0xc0 && marker <= 0xc2) {
       const height = d[q + 1] << 8 | d[q + 2], width = d[q + 3] << 8 | d[q + 4], parts = [];
+      if (width * height > 4e7) throw Error("too large");
       q += 6;
       for (let i = d[q - 1]; i--; q += 3) parts.push({ id: d[q], h: d[q + 1] >> 4, v: d[q + 1] & 15, tq: d[q + 2] });
       const H = Math.max(...parts.map(c => c.h)), V = Math.max(...parts.map(c => c.v));
@@ -45,6 +46,7 @@ function readJpeg(d) {
         c.stride = frame.mcux * c.h; c.data = new Int16Array(64 * c.stride * frame.mcuy * c.v);
       }
     } else if (marker === 0xda) {
+      if (++scans > 100) throw Error("broken JPEG file");
       const parts = [];
       for (let i = d[q++]; i--; q += 2) { const c = frame.parts.find(c => c.id === d[q]); c.dc = dc[d[q + 1] >> 4]; c.ac = ac[d[q + 1] & 15]; parts.push(c); }
       p = readScan(d, end, frame, parts, d[q], d[q + 1], d[q + 2] >> 4, d[q + 2] & 15, restart);
@@ -94,11 +96,11 @@ function readScan(d, p, frame, parts, from, to, high, low, restart) {
   const reset = () => { acc = bits = run = 0; for (const c of parts) c.last = 0; };
   reset();
   for (let m = 0; m < total; m++) {
-    if (restart && m && m % restart === 0) { while (!(d[p] === 0xff && d[p + 1] >= 0xd0 && d[p + 1] <= 0xd7)) p++; p += 2; reset(); }
+    if (restart && m && m % restart === 0) { while (p < d.length && !(d[p] === 0xff && d[p + 1] >= 0xd0 && d[p + 1] <= 0xd7)) p++; p += 2; reset(); }
     if (one) block(c0, 64 * ((m / c0.cols | 0) * c0.stride + m % c0.cols));
     else for (const c of parts) for (let v = 0; v < c.v; v++) for (let h = 0; h < c.h; h++)
       block(c, 64 * (((m / frame.mcux | 0) * c.v + v) * c.stride + m % frame.mcux * c.h + h));
   }
-  while (!(d[p] === 0xff && d[p + 1] && !(d[p + 1] >= 0xd0 && d[p + 1] <= 0xd7))) p++; // next marker
+  while (p < d.length && !(d[p] === 0xff && d[p + 1] && !(d[p + 1] >= 0xd0 && d[p + 1] <= 0xd7))) p++; // next marker, or a file that was cut off
   return p;
 }

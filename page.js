@@ -11,16 +11,17 @@ let one = null, crew = team(), voice = new Worker("learn.js"), asked = 0, look =
 
 // ---- what it reads
 
+const HERE = $("much").textContent;
 const nice = n => n.toLocaleString("en-US");
 function much() {
   const n = $("text").value.trim().length;
-  $("much").textContent = !n ? "It grows up in this tab. Nothing you give it leaves your device."
+  $("much").textContent = !n ? HERE
     : n < 300 ? `${nice(n)} letters. That's too little to learn from.`
     : n < 4000 ? `${nice(n)} letters. That's very little, so it will mostly repeat it.`
     : n < 20000 ? `${nice(n)} letters. Enough to pick up the words.` : `${nice(n)} letters. Plenty.`;
 }
 $("text").oninput = much;
-function pick(what) { picking = what; $("file").accept = what === "picture" ? "image/jpeg,image/*" : ".txt,.md,.json,.zip,text/plain"; $("file").value = ""; $("file").click(); }
+function pick(what) { picking = what; $("file").accept = what === "picture" ? "image/jpeg,image/*" : ".txt,.md,.json,.zip,.docx,.html,text/plain"; $("file").value = ""; $("file").click(); }
 $("open").onclick = () => pick("text");
 $("openpicture").onclick = () => pick("picture");
 $("file").onchange = () => take([...$("file").files]);
@@ -105,7 +106,8 @@ async function raise(text, name, from) {
   crew.forEach((w, me) => w.postMessage({ kind: "start", wasm: code, size, pieces, told, words, share: Math.floor(BATCH / CREW) + (me < BATCH % CREW ? 1 : 0), batch: BATCH, seed, me }));
   await Promise.all(ready);
 
-  const born = performance.now(), marks = []; let step = 0, steps = 0, first = 0, now = 0, parts = [], spoke = 0, place = 0, over = false;
+  const born = performance.now(), marks = []; let step = 0, steps = 0, first = 0, now = 0, parts = [], spoke = 0, place = 0, over = false, batch = BATCH;
+  const share = me => Math.floor(batch / CREW) + (me < batch % CREW ? 1 : 0);
   const seconds = () => (performance.now() - born) / 1000;
   await new Promise(done => {
     crew.forEach((w, me) => w.onmessage = ({ data: m }) => {
@@ -117,7 +119,7 @@ async function raise(text, name, from) {
       for (let k = 1; k < CREW; k++) { const g = parts[k][1].g; surprise += parts[k][1].surprise; for (let i = 0; i < all.length; i++) all[i] += g[i]; }
       surprise /= CREW; now = step ? .95 * now + .05 * surprise : surprise; if (!step) first = surprise;
       const back = parts; parts = []; step++;
-      if (step === 20) { const pace = seconds() / 20; steps = Math.round(Math.max(400, Math.min(180 / pace, 600 + text.length / 100, 3000))); }   // more to read, more time
+      if (step === 20) { let pace = seconds() / 20; if (pace > .4) { batch /= 2; pace /= 2; } steps = Math.round(Math.max(400, Math.min(180 / pace, 400 + text.length / 110, 3000))); }   // more to read, more time; a slow device reads half as much at once
       const part = steps ? step / steps : step / 1200, t = seconds();
       const slope = Math.min(1, step / 40) * (.05 + .95 * .5 * (1 + Math.cos(Math.PI * Math.min(1, part))));
       const last = steps > 0 && step >= steps, mark = part >= PLACES[place];
@@ -125,14 +127,14 @@ async function raise(text, name, from) {
       if (mark) while (part >= PLACES[place]) place++;
       if (say) spoke = t;
       // the first one's buffer holds the sum, so it goes back last
-      for (const [k, p] of back.reverse()) { if (p.g !== all) p.g.set(all); crew[k].postMessage({ kind: "sum", g: p.g, step, rate: RATE * slope, turn: TURN * slope, say: say && k === 0, mark, free: part < .5, more: !last }, [p.g.buffer]); }
+      for (const [k, p] of back.reverse()) { if (p.g !== all) p.g.set(all); crew[k].postMessage({ kind: "sum", g: p.g, step, rate: RATE * slope, turn: TURN * slope, say: say && k === 0, mark, free: part < .5, more: !last, batch, share: share(k) }, [p.g.buffer]); }
       Object.assign(little, { step, steps, seconds: t }); if (step === 150) $("enough").hidden = false;
       if (step % 5 === 0 || last) { grown = Math.min(1, part * 1.4); $("bar").style.width = part * 100 + "%"; const left = steps ? t / step * (steps - step) : 0; $("age").textContent = `${age(t)} old` + (left > 45 ? `, about ${Math.round(left / 60) || 1} minute${left > 90 ? "s" : ""} to go` : left > 0 ? ", nearly there" : ""); }
       if (last && !over) { over = true; done(); }
     });
     function babble(m) {
       fur = hairs(m.w); little.said.push(m.text);
-      const tall = a => Math.max(.02, Math.min(.96, (first - a.surprise) / (first - Math.min(now, 2.2))));   // nobody knows yet how tall it gets
+      const tall = a => Math.max(.02, Math.min(.96, (first - a.surprise) / (first - Math.min(now, .5))));   // nobody knows yet how tall it gets
       const here = { seconds: Math.max(1, Math.round(seconds())), text: firstLine(m.text, m.mark ? 18 : 40), surprise: now };
       if (m.mark) marks.push(here);
       shown.marks = [...marks, ...m.mark ? [] : [here]].map(a => ({ seconds: a.seconds, text: a.text, height: tall(a) }));
