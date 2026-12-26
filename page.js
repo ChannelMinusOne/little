@@ -217,3 +217,7 @@ async function meet(file) {                      // somebody's picture
   }
   one = found; much(); await settle(false);
 }
+
+// /little/#<the picture's name on X> opens it right away.
+const wake = () => { const x = /^#([\w-]{10,30})$/.exec(location.hash)?.[1]; if (x) fromX(x); };
+onhashchange = wake; wake();
