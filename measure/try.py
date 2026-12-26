@@ -1,13 +1,13 @@
-"""Raises one on a text and shows what it says along the way.   python try.py TEXT PIECES WIDTH LAYERS SPAN STEPS [RATE] [HEAT] [LETTERS]"""
+"""Raises one on a text and shows what it says along the way.   python try.py TEXT PIECES WIDTH LAYERS SPAN STEPS [RATE] [TURN] [BATCH] [LETTERS]"""
 import collections, ctypes, math, re, sys, time
 import random
 
 text = open(sys.argv[1], encoding="utf-8").read()
 PIECES, D, L, T, STEPS = map(int, sys.argv[2:7])
 RATE = float(sys.argv[7]) if len(sys.argv) > 7 else 3e-3
-HEAT = float(sys.argv[8]) if len(sys.argv) > 8 else .75
-if len(sys.argv) > 9: text = text[:int(sys.argv[9])]
-B, H, SPLIT = 24, 4, re.compile(r"\n| ?[^\s]+|[^\S\n]")
+TURN = float(sys.argv[8]) if len(sys.argv) > 8 else 0
+if len(sys.argv) > 10: text = text[:int(sys.argv[10])]
+HEAT, B, H, SPLIT = .75, int(sys.argv[9]) if len(sys.argv) > 9 else 24, 4, re.compile(r"\n| ?[^\s]+|[^\S\n]")
 
 def pieces(text, n):
     words = collections.Counter(SPLIT.findall(text)); cut = [list(w) for w in words]; many = list(words.values())
@@ -34,7 +34,7 @@ told = [number[p] for w in SPLIT.findall(text) for p in cut[w]]
 net = ctypes.CDLL("./little.so")
 for f in ("weights", "gradients", "scores", "next"): getattr(net, f).restype = ctypes.POINTER(ctypes.c_float)
 net.sheet.restype = ctypes.POINTER(ctypes.c_int); net.read.restype = ctypes.c_float
-net.read.argtypes = [ctypes.c_int, ctypes.c_float]; net.step.argtypes = [ctypes.c_float] * 4
+net.read.argtypes = [ctypes.c_int, ctypes.c_float]; net.step.argtypes = [ctypes.c_float] * 5
 N = net.setup(V, D, L, H, T, 1); net.born(7); sheet = net.sheet(); dice = random.Random(1)
 print(f"{len(text):,} letters, {V} pieces, {len(told):,} pieces of text, {N:,} numbers", flush=True)
 
@@ -62,8 +62,8 @@ for s in range(STEPS + 1):
         for i, p in enumerate(part): sheet[i] = p
         all_ += net.read(n, 1 / (B * T)) / n
     k = all_ / B; mean = k if mean is None else .97 * mean + .03 * k
-    rate = RATE * min(1, (s + 1) / 40) * (.05 + .95 * .5 * (1 + math.cos(math.pi * s / STEPS)))
-    net.step(rate, .05, 1 - .9 ** (s + 1), 1 - .99 ** (s + 1))
+    slope = min(1, (s + 1) / 40) * (.05 + .95 * .5 * (1 + math.cos(math.pi * s / STEPS)))
+    net.step(RATE * slope, .05, 1 - .9 ** (s + 1), 1 - .99 ** (s + 1), TURN * slope)
 took = time.time() - began - talk
 print(f"=== {took:.0f} s, {6 * N * B * T * STEPS / took / 1e9:.1f} billion a second")
 said = [say(line, 70, 100 + z) for z in range(8)]

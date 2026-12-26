@@ -202,15 +202,46 @@ float OUT(read)(int n, float share) {
   return surprise;
 }
 
-void OUT(step)(float rate, float decay, float b1, float b2) {   // b1 = 1 - .9^t, b2 = 1 - .99^t
+// Muon (Keller Jordan and others, 2024): turns a matrix of gradients into one that pushes equally hard in every direction.
+static float *mx, *ma, *mb, *my;
+static void even(float *restrict m, int rows, int cols, int rounds) {   // m is rows x cols; works on the short side
+  const int turned = rows > cols, a = turned ? cols : rows, b = turned ? rows : cols;
+  float s = 1e-12f; for (int i = 0; i < rows * cols; i++) s += m[i] * m[i];
+  s = 1.f / __builtin_sqrtf(s);
+  for (int i = 0; i < rows; i++) for (int j = 0; j < cols; j++) mx[turned ? j * b + i : i * b + j] = m[i * cols + j] * s;
+  for (int k = 0; k < rounds; k++) {
+    zero(ma, a * a); mulB(mx, mx, ma, a, a, b);
+    zero(mb, a * a); mul(ma, ma, mb, a, a, a);
+    for (int i = 0; i < a * a; i++) mb[i] = 2.0315f * mb[i] - 4.7750f * ma[i];
+    for (int i = 0; i < a; i++) mb[i * a + i] += 3.4445f;
+    zero(my, a * b); mul(mb, mx, my, a, a, b);
+    float *z = mx; mx = my; my = z;
+  }
+  for (int i = 0; i < rows; i++) for (int j = 0; j < cols; j++) m[i * cols + j] = mx[turned ? j * b + i : i * b + j];
+}
+
+// b1 = 1 - .9^t, b2 = 1 - .99^t. With turn > 0 the matrices inside the layers go by Muon at that rate, the rest by AdamW.
+void OUT(step)(float rate, float decay, float b1, float b2, float turn) {
+  const int inner = turn > 0 ? (V + T) * D : N;
   double all = 0; for (int i = 0; i < N; i++) all += G[i] * G[i];
   const float size = __builtin_sqrtf((float)all), clip = size > 1.f ? 1.f / size : 1.f, keep = 1.f - rate * decay;
-  for (int i = 0; i < N; i++) {
+  for (int i = 0; i < inner; i++) {
     const float d = G[i] * clip;
     M[i] += .1f * (d - M[i]); S[i] += .01f * (d * d - S[i]);
     W[i] = W[i] * keep - rate * (M[i] / b1) / (__builtin_sqrtf(S[i] / b2) + 1e-8f);
-    G[i] = 0;
   }
+  if (turn > 0) {
+    if (!mx) { mx = room(16l * D * D); my = room(16l * D * D); ma = room(4l * D * D); mb = room(4l * D * D); }
+    const float hold = 1.f - turn * decay;
+    for (int l = 0; l < L; l++) for (int k = 0; k < 4; k++) {
+      const int rows = k == 3 ? 4 * D : D, cols = k == 0 ? 3 * D : k == 2 ? 4 * D : D;
+      float *w = Wl(W, l, k), *d = Wl(G, l, k), *m = Wl(M, l, k), *v = Wl(S, l, k);
+      for (int i = 0; i < rows * cols; i++) { m[i] = .95f * m[i] + d[i]; v[i] = d[i] + .95f * m[i]; }
+      even(v, rows, cols, 5);
+      for (int i = 0; i < rows * cols; i++) w[i] = w[i] * hold - turn * v[i];
+    }
+  }
+  zero(G, N);
 }
 
 float *OUT(next)(int n) { forward(n, n - 1); return score + (n - 1) * V; }   // scores for the piece after the first n

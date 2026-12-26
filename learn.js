@@ -1,0 +1,78 @@
+// One worker. Several of them read different pages at the same time, add up what they learned, and stay the same network.
+importScripts("pieces.js");
+let net, V, D, L, H, T, N, W, G, told, pieces, cut, dice, share, batch, waiting = null, busy = false, stop = false;
+const view = (from, n) => new Float32Array(net.memory.buffer, from, n);
+
+function random(seed) { return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+async function wake(m, training) {
+  ({ V, D, L, H, T } = m.size); pieces = m.pieces; cut = cutter(pieces);
+  net = (await WebAssembly.instantiate(m.wasm)).instance.exports;
+  N = net.setup(V, D, L, H, T, training ? 1 : 0);
+  W = net.weights(); G = training ? net.gradients() : 0;
+}
+
+function read() {                               // this worker's share of one batch, returns the average surprise
+  const page = new Int32Array(net.memory.buffer, net.sheet(), T + 1);
+  let all = 0;
+  for (let b = 0; b < share; b++) {
+    const n = Math.min(T, told.length - 1), from = Math.floor(dice() * (told.length - n));
+    for (let i = 0; i <= n; i++) page[i] = told[from + i];
+    all += net.read(n, 1 / (batch * n)) / n;
+  }
+  return all / share;
+}
+
+function speak(start, longest, heat, seed, until) {   // goes on after `start`
+  const roll = random(seed), page = new Int32Array(net.memory.buffer, net.sheet(), T + 1), said = [...start];
+  const order = Array.from({ length: V }, (_, i) => i), p = new Float64Array(V);
+  let out = "";
+  for (let k = 0; k < longest; k++) {
+    const last = said.slice(-T); page.set(last);
+    const s = view(net.next(last.length), V);
+    let top = -Infinity, sum = 0;
+    for (let i = 0; i < V; i++) if (s[i] > top) top = s[i];
+    for (let i = 0; i < V; i++) sum += p[i] = Math.exp((s[i] - top) / heat);
+    order.sort((a, b) => p[b] - p[a]);
+    let keep = 0, end = 0;
+    while (end < V && keep < .95 * sum) keep += p[order[end++]];   // the unlikely rest is never said
+    let r = roll() * keep, i = 0;
+    while (i < end - 1 && (r -= p[order[i]]) > 0) i++;
+    said.push(order[i]); out += pieces[order[i]];
+    if (until && until(out)) break;
+  }
+  return out;
+}
+
+const answers = {
+  async pieces(m) {                             // the first worker cuts the text for all of them
+    const found = learnPieces(m.text, m.most);
+    const all = cutter(found)(m.text);
+    postMessage({ kind: "pieces", pieces: found, told: Uint16Array.from(all) });
+  },
+  async start(m) {
+    await wake(m, true);
+    told = m.told; share = m.share; batch = m.batch; dice = random(m.seed * 1000 + m.me);
+    net.born(m.seed);
+    postMessage({ kind: "ready", N });
+  },
+  go(m) {                                       // one step: read, hand in the gradients, wait for everybody's sum
+    const surprise = read(), g = view(G, N).slice();
+    postMessage({ kind: "part", surprise, g }, [g.buffer]);
+  },
+  sum(m) {
+    view(G, N).set(m.g);
+    net.step(m.rate, .05, 1 - .9 ** m.step, 1 - .99 ** m.step, m.turn);
+    if (m.say) postMessage({ kind: "babble", step: m.step, text: speak(cut("\n"), 36, .8, m.step) });
+    if (m.more) answers.go();
+  },
+  keep() { const w = view(W, N).slice(); postMessage({ kind: "weights", w }, [w.buffer]); },
+  async load(m) { await wake(m, false); view(W, N).set(m.w); postMessage({ kind: "loaded", N }); },
+  say(m) {
+    const start = cut("\n" + (m.text ? m.text.trim() + "\n" : ""));
+    let text = "";
+    for (let k = 0; k < 6 && !text.trim(); k++) text = speak(start, m.longest || 60, m.heat || .75, m.seed + k, m.lines ? out => out.trim() && out.trimStart().split("\n").length > m.lines : null);
+    postMessage({ kind: "said", id: m.id, text });
+  },
+};
+onmessage = e => answers[e.data.kind](e.data);
