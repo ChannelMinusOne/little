@@ -1,0 +1,21 @@
+# What happens with nothing, one letter, emoji, Chinese, five megabytes, strange files, damaged and hostile pictures (measure/odd.mjs).
+name: odd
+on:
+  workflow_dispatch:
+    inputs:
+      groups: { default: "[\"short\", \"scripts\", \"big\", \"files\", \"pictures\", \"phone\", \"speed\"]" }
+permissions:
+  contents: read
+jobs:
+  odd:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix: { group: "${{ fromJSON(inputs.groups) }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - run: cd measure && npm install --no-save --silent playwright-core && python3 odd.py && node odd.mjs ${{ matrix.group }}
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: "odd-${{ matrix.group }}", path: measure/seen, retention-days: 3, if-no-files-found: ignore }
