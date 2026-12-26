@@ -1,0 +1,26 @@
+# Three browsers visit the page the way a person would (measure/visit.mjs). The pictures they take are in the run's artifacts.
+name: visit
+on:
+  workflow_dispatch:
+    inputs:
+      who: { default: "[\"chromium desktop\", \"webkit phone\", \"firefox desktop\"]" }
+permissions:
+  contents: read
+jobs:
+  visit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { who: "${{ fromJSON(inputs.who) }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - env: { WHO: "${{ matrix.who }}" }
+        run: |
+          cd measure
+          npm install --no-save --silent playwright
+          npx playwright install --with-deps ${WHO% *} > /dev/null
+          node visit.mjs $WHO
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: "${{ matrix.who }}", path: measure/seen, retention-days: 3 }
