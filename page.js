@@ -4,7 +4,10 @@ const CORES = navigator.hardwareConcurrency || 4;
 const CREW = [8, 6, 4, 3, 2, 1].find(n => n <= Math.max(1, CORES - 1));
 const PLACES = [.004, .03, .08, .17, .34, .6, 1];              // when a mark goes on the door frame
 window.little = { state: "empty", step: 0, steps: 0, seconds: 0, name: "", said: [] };
-let one = null, crew = [], voice = null, asked = 0, look = looks("?"), fur = null, grown = 0, mouth = 0, shut = false, picking = "text";
+// Everything it needs is loaded right away. After that the page works without the internet.
+const wasm = fetch("little.wasm").then(r => r.arrayBuffer()); wasm.catch(() => {});
+const team = () => Array.from({ length: CREW }, () => new Worker("learn.js"));
+let one = null, crew = team(), voice = new Worker("learn.js"), asked = 0, look = looks("?"), fur = null, grown = 0, mouth = 0, shut = false, picking = "text";
 
 // ---- what it reads
 
@@ -74,7 +77,7 @@ const age = s => s < 60 ? `${Math.round(s)} second${Math.round(s) === 1 ? "" : "
 let awake = null;
 const OLD = "This browser can't raise one. Try it on another device, or in a newer browser.";
 function sorry(why) {                            // nothing half-grown stays on the page
-  crew.forEach(w => w.terminate()); crew = []; voice?.terminate(); voice = null; little.state = "empty";
+  crew.forEach(w => w.terminate()); voice.terminate(); crew = team(); voice = new Worker("learn.js"); little.state = "empty";
   $("life").hidden = true; $("give").hidden = false; $("much").textContent = why; $("much").scrollIntoView({ block: "center" });
 }
 
@@ -82,21 +85,20 @@ async function raise(text, name, from) {
   if (little.state === "growing") return;
   text = text.replace(/\r\n?/g, "\n").replace(/[^\S\n]+/g, " ").replace(/\n{3,}/g, "\n\n").trim() + "\n";
   if (text.length < 300) { much(); $("text").focus(); return; }
-  crew.forEach(w => w.terminate()); voice?.terminate(); voice = null;
   look = looks(name); fur = null; grown = 0; little.state = "growing"; little.name = name; little.said = [];
   $("give").hidden = true; $("life").hidden = false; $("growing").hidden = false; $("grown").hidden = true; $("enough").hidden = true;
   shown = { name, raisedOn: from, marks: [], done: false }; $("says").textContent = ""; $("bar").style.width = "0"; $("age").textContent = `${name} opens its eyes …`; scrollTo(0, 0);
   try { awake = await navigator.wakeLock?.request("screen"); } catch {}
   await pen;
-  const wasm = await (await fetch("little.wasm")).arrayBuffer();
-  crew = Array.from({ length: CREW }, () => new Worker("learn.js"));
   crew.forEach(w => w.onerror = () => sorry(OLD));
   const hear = (w, kind) => new Promise(r => { const f = e => { if (e.data.kind === kind) { w.removeEventListener("message", f); r(e.data); } }; w.addEventListener("message", f); });
+  const code = await wasm.catch(() => null);
+  if (!code) return sorry("Something didn't load. Reload the page and try again.");
   const cutting = hear(crew[0], "pieces"); crew[0].postMessage({ kind: "pieces", text, most: PIECES });
   const { pieces, told, words } = await cutting;
   const size = { V: pieces.length, D, L, H, T }, seed = Date.now() % 1e9 | 0;
   const ready = crew.map(w => hear(w, "ready"));
-  crew.forEach((w, me) => w.postMessage({ kind: "start", wasm, size, pieces, told, words, share: Math.floor(BATCH / CREW) + (me < BATCH % CREW ? 1 : 0), batch: BATCH, seed, me }));
+  crew.forEach((w, me) => w.postMessage({ kind: "start", wasm: code, size, pieces, told, words, share: Math.floor(BATCH / CREW) + (me < BATCH % CREW ? 1 : 0), batch: BATCH, seed, me }));
   await Promise.all(ready);
 
   const born = performance.now(), marks = []; let step = 0, steps = 0, first = 0, now = 0, parts = [], spoke = 0, place = 0, over = false;
@@ -136,7 +138,7 @@ async function raise(text, name, from) {
     crew.forEach(w => w.postMessage({ kind: "go" }));
   });
   const w = await new Promise(r => { const c = crew[0], old = c.onmessage; c.onmessage = e => { old(e); if (e.data.kind === "weights") r(e.data.w); }; c.postMessage({ kind: "keep" }); });
-  crew.forEach(c => c.terminate()); crew = [];
+  crew.forEach(c => c.onmessage = null);
   for (const m of marks) { m.height = Math.max(0, Math.min(1, (first - m.surprise) / (first - now || 1))); delete m.surprise; }
   one = { name, from, size, pieces, words, letters: text.length, seconds: Math.round(seconds()), steps, born: new Date().toISOString().slice(0, 10), marks, weights: w };
   one = await unpack(await pack(one));           // from here on it's exactly the one in the picture
@@ -155,10 +157,9 @@ async function settle(own) {
   $("give").hidden = true; $("life").hidden = false; $("growing").hidden = true; $("grown").hidden = false;
   look = looks(one.name); fur = hairs(one.weights); grown = 1; little.state = "grown"; little.name = one.name;
   shown = { name: one.name, raisedOn: one.from, marks: one.marks, done: true }; await pen; face();
-  voice?.terminate(); voice = new Worker("learn.js");
-  const wasm = await (await fetch("little.wasm")).arrayBuffer();
+  const code = await wasm;
   voice.onerror = () => sorry(OLD);
-  await new Promise(r => { voice.onmessage = r; voice.postMessage({ kind: "load", wasm, size: one.size, pieces: one.pieces, words: one.words, w: one.weights }); });
+  await new Promise(r => { voice.onmessage = r; voice.postMessage({ kind: "load", wasm: code, size: one.size, pieces: one.pieces, words: one.words, w: one.weights }); });
   try { await awake?.release(); } catch {}
   $("about").textContent = `${one.name} read ${nice(one.letters)} letters in ${age(one.seconds)}. It's made of ${nice(one.weights.length)} numbers.`;
   $("line").placeholder = `Say something to ${one.name}`; $("more").textContent = `Let ${one.name} talk`;
