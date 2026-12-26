@@ -70,7 +70,7 @@ def lost(some):
     n = all_ = 0
     for a in range(0, len(some) - T, T // 2):
         for i, p in enumerate(some[a:a + T + 1]): sheet[i] = p
-        all_ += net.read(T, 0.0) / T; n += 1
+        all_ += net.read(T, 1.0) / T; n += 1
     return all_ / max(1, n)
 print(f"=== surprise: {lost(told[:len(unseen)]):.3f} in what it read, {lost(unseen):.3f} in what it never saw")
 print(f"=== {took:.0f} s, {6 * N * B * T * STEPS / took / 1e9:.1f} billion a second")
