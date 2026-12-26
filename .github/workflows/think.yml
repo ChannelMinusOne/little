@@ -1,0 +1,27 @@
+# Raises one per text and length, then compares how it talks when it thinks of several things first (measure/think.mjs).
+name: think
+on:
+  workflow_dispatch:
+    inputs:
+      texts: { default: "[\"creature\", \"emily\", \"mary\", \"joshua\"]" }
+      steps: { default: "[1200, 3000]" }
+      size: { default: "512 80 2 64" }
+      rates: { default: "0.007 0.07" }
+permissions:
+  contents: read
+jobs:
+  think:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { text: "${{ fromJSON(inputs.texts) }}", steps: "${{ fromJSON(inputs.steps) }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - run: sh build.sh
+      - env: { TEXT: "${{ matrix.text }}", SIZE: "${{ inputs.size }} ${{ matrix.steps }} ${{ inputs.rates }}" }
+        run: |
+          cd measure
+          printf '\nimport json\nopen("w.bin", "wb").write(ctypes.string_at(net.weights(), 4 * N)); json.dump({"size": {"V": V, "D": D, "L": L, "H": H, "T": T}, "pieces": have}, open("w.json", "w"))\n' >> try.py
+          python3 try.py ../texts/$TEXT.txt $SIZE | tail -n 11
+          node think.mjs ../texts/$TEXT.txt

@@ -27,7 +27,7 @@ function read() {                               // this worker's share of one ba
 function speak(start, longest, heat, seed, until, free) {   // goes on after `start`; free: may babble
   const roll = random(seed), page = new Int32Array(net.memory.buffer, net.sheet(), T + 1), said = [...start];
   const order = Array.from({ length: V }, (_, i) => i), p = new Float64Array(V), mouth = !free && listen ? listen() : null;
-  let out = "";
+  let out = "", sure = 0, many = 0;
   for (let k = 0; k < longest || mouth && mouth.open() && k < longest + 12; k++) {
     const last = said.slice(-T); page.set(last);
     const s = view(net.next(last.length), V);
@@ -40,10 +40,25 @@ function speak(start, longest, heat, seed, until, free) {   // goes on after `st
     while (end < V && keep < .95 * sum) keep += p[order[end++]];   // the unlikely rest is never said
     let r = roll() * keep, i = 0;
     while (i < end - 1 && (r -= p[order[i]]) > 0) i++;
+    let all = 0; for (let j = 0; j < V; j++) all += Math.exp(s[j] - top);
+    sure += s[order[i]] - top - Math.log(all); many++;            // how likely it finds what it just said
     said.push(order[i]); out += pieces[order[i]]; if (mouth) mouth.took(pieces[order[i]]);
     if (until && until(out)) break;
   }
+  speak.sure = many ? sure / many : -99;
   return out;
+}
+
+// One sentence, or two lines if it writes in lines. Quotation marks that nobody closed are dropped.
+const whole = out => { const t = out.trim(); return t.length > 16 && /[.!?…。！？]["”’')]*$/.test(t) || /\S\s*\n\s*\S.*\n/.test(t + (/\n\s*$/.test(out) ? "\n" : "")); };
+function tidy(text) {
+  text = text.trim(); const end = Math.max(...[...".!?…。！？\n"].map(c => text.lastIndexOf(c)));
+  if (!/[.!?…。！？,;:—–"”’')-]$/.test(text) && end > text.length / 2) text = text.slice(0, end + 1).trim();
+  for (const [a, b] of [['"', '"'], ["“", "”"], ["(", ")"], ["'", "'"]]) {
+    const at = a === "'" ? [...text.matchAll(/(?<!\p{L})'|'(?!\p{L})/gu)].map(m => m.index) : [...text].flatMap((c, i) => c === a || c === b ? [i] : []);
+    if (at.length % 2) text = [...text].filter((c, i) => !at.includes(i)).join("");
+  }
+  return text.trim();
 }
 
 const answers = {
@@ -70,13 +85,13 @@ const answers = {
   },
   keep() { const w = view(W, N).slice(); postMessage({ kind: "weights", w }, [w.buffer]); },
   async load(m) { await wake(m, false); view(W, N).set(m.w); postMessage({ kind: "loaded", N }); },
-  say(m) {
-    const start = cut("\n" + (m.text ? m.text.trim() + "\n" : ""));
-    const enough = out => { const t = out.trimStart(); return t.trim() && (/\n\s*\n/.test(t) || t.split("\n").length > 4 || t.length > 110 && /[.!?…]["”’')]*\s*$/.test(t)); };
-    let text = "";
-    for (let k = 0; k < 8 && text.length < 2; k++) text = speak(start, 90, m.heat || .6, m.seed + k, enough).trim();
-    if (!/[.!?…,;:—–"”’')-]$/.test(text)) { const cutAt = Math.max(...[".", "!", "?", "\n", ","].map(c => text.lastIndexOf(c))); if (cutAt > text.length / 2) text = text.slice(0, cutAt + 1).trim(); }
-    postMessage({ kind: "said", id: m.id, text });
+  say(m) {                                      // it thinks of eight things and says the one it finds likeliest
+    const start = cut("\n" + (m.text ? m.text.trim() + "\n" : "")); let best = "", most = -Infinity;
+    for (let k = 0; k < (m.tries || 8); k++) {
+      const text = tidy(speak(start, 64, m.heat || .6, m.seed + k, whole));
+      if (text.length > 1 && speak.sure > most) { most = speak.sure; best = text; }
+    }
+    postMessage({ kind: "said", id: m.id, text: best });
   },
 };
 onmessage = e => answers[e.data.kind](e.data);
