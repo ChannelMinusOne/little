@@ -21,6 +21,7 @@ await page.goto("http://localhost:8080/little/"); await page.waitForTimeout(800)
 const wide = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 console.log(at(), "page is", await wide(), "px wider than the window; cores:", await page.evaluate(() => navigator.hardwareConcurrency));
 await page.click("#samples button:has-text('Creature')"); await page.waitForTimeout(400);
+await page.waitForTimeout(1500); await context.setOffline(true);   // from here on without internet, until it comes back with the picture
 await page.fill("#name", "Adam"); await look("picked"); await page.click("#raise");
 for (const s of [6, 20, 60]) { await page.waitForTimeout(1000 * s - (Date.now() - began) % 1000); await look("growing-" + s); console.log(at(), JSON.stringify(await page.evaluate(() => ({ state: little.state, step: little.step, steps: little.steps, seconds: Math.round(little.seconds), last: little.said.at(-1) })))); }
 await page.waitForFunction(() => little.state === "grown" && little.card, null, { timeout: 480000 }); await page.waitForTimeout(700);
@@ -29,7 +30,7 @@ for (const line of ["Who are you?", "Are you alone?", "What do you see?"]) { con
 await look("talks");
 const got = page.waitForEvent("download", { timeout: 60000 }); await page.click("#save"); const file = await got; await file.saveAs("seen/" + file.suggestedFilename());
 const picture = "seen/" + file.suggestedFilename(); console.log(at(), "saved", file.suggestedFilename(), (await readFile(picture)).length, "bytes");
-await page.goto("http://localhost:8080/little/"); await page.waitForTimeout(500);
+await context.setOffline(false); await page.goto("http://localhost:8080/little/"); await page.waitForTimeout(500);
 const chosen = page.waitForEvent("filechooser"); await page.click("#openpicture"); await (await chosen).setFiles(picture);
 await page.waitForFunction(() => little.state === "grown" && little.card, null, { timeout: 60000 }); await page.waitForTimeout(500);
 console.log(at(), "woke up again:", await page.evaluate(() => little.name), "|", await page.textContent("#says")); await look("woken", true);

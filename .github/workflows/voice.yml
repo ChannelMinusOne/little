@@ -17,7 +17,7 @@ jobs:
       matrix: { text: "${{ fromJSON(inputs.texts) }}" }
     steps:
       - uses: actions/checkout@v7
-      - run: grep -q words.js learn.js || git apply measure/words.patch
+      - run: grep -q times.set learn.js || git apply measure/stutter.patch
       - run: sh build.sh
       - env:
           TEXT: ${{ matrix.text }}
