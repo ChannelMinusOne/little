@@ -13,14 +13,14 @@ const { learnWords, guard, packWords, unpackWords } = vm.runInContext("({ learnW
 const words = learnWords(text), packed = await packWords(words), back = await unpackWords(packed);
 console.log(`${words.length} words, ${packed.length} bytes in the picture, unpacked the same: ${JSON.stringify(back) === JSON.stringify([...words])}`);
 const known = new Set(text.toLowerCase().match(/[\p{L}\p{M}]+/gu));
-for (const [label, list] of [["any letters", null], ["words it has read", words]]) for (const heat of list ? [.75, .6, .5] : [.75]) {
+for (const [label, list] of [["any letters", null], ["words it has read", words]]) for (const heat of [.7]) {
   const loaded = await send({ kind: "load", wasm, size: made.size, pieces: made.pieces, words: list, w });
   const said = [], began = Date.now();
-  for (let i = 0; i < 14; i++) said.push((await send({ kind: "say", id: i, longest: 60, heat, seed: 100 + 10 * i, lines: 3 })).text);
+  for (let i = 0; i < 60; i++) said.push((await send({ kind: "say", id: i, longest: 60, heat, seed: 100 + 10 * i, lines: 3 })).text);
   const all = said.join("\n"), each = all.toLowerCase().match(/[\p{L}\p{M}]+/gu) || [];
   let same = 0, n = 0; for (let i = 0; i + 30 < all.length; i++, n++) if (text.includes(all.slice(i, i + 30))) same++;
-  console.log(`\n=== ${label}, heat ${heat}: ${(100 * each.filter(a => known.has(a)).length / each.length).toFixed(0)} % real words, ${(100 * same / n).toFixed(0)} % of the runs of 30 letters copied, ${((Date.now() - began) / 14).toFixed(0)} ms each, ${loaded.N} numbers`);
-  for (const a of said) console.log("* " + a.trim().split("\n").join(" / "));
+  console.log(`\n=== ${label}, heat ${heat}: ${(100 * each.filter(a => known.has(a)).length / each.length).toFixed(0)} % real words, ${(100 * same / n).toFixed(0)} % of the runs of 30 letters copied, ${((Date.now() - began) / 60).toFixed(0)} ms each, ${loaded.N} numbers`);
+  for (const a of said.slice(0, 24)) console.log("* " + a.trim().split("\n").join(" / "));
 }
 if (process.argv[3]) for (const ask of process.argv.slice(3)) console.log(`\n> ${ask}\n` + (await send({ kind: "say", id: 1, text: ask, longest: 60, heat: .6, seed: 5, lines: 3 })).text.trim());
 

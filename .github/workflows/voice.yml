@@ -3,9 +3,9 @@ name: voice
 on:
   workflow_dispatch:
     inputs:
-      texts: { default: "[\"emily\", \"creature\", \"mary\", \"joshua\", \"sappho\"]" }
-      size: { default: "512 96 2 64 1000" }
-      rest: { default: "" }
+      texts: { default: "[\"rab\", \"emily\", \"creature\", \"mary\", \"joshua\", \"sappho\"]" }
+      size: { default: "512 80 2 64" }
+      rest: { default: "0.007 0.07" }
 permissions:
   contents: read
 jobs:
@@ -17,7 +17,6 @@ jobs:
       matrix: { text: "${{ fromJSON(inputs.texts) }}" }
     steps:
       - uses: actions/checkout@v7
-      - run: grep -q times.set learn.js || git apply measure/stutter.patch
       - run: sh build.sh
       - env:
           TEXT: ${{ matrix.text }}
@@ -26,5 +25,5 @@ jobs:
         run: |
           cd measure
           printf '\nimport json\nopen("w.bin", "wb").write(ctypes.string_at(net.weights(), 4 * N)); json.dump({"size": {"V": V, "D": D, "L": L, "H": H, "T": T}, "pieces": have}, open("w.json", "w"))\n' >> try.py
-          python3 try.py ../texts/$TEXT.txt $SIZE $REST | tail -n 14
+          python3 try.py ../texts/$TEXT.txt $SIZE $((400 + $(wc -c < ../texts/$TEXT.txt) / 110)) $REST | tail -n 14   # as many steps as on the page
           node voice.mjs ../texts/$TEXT.txt "Who are you?" "What do you see?"
