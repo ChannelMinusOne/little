@@ -1,0 +1,18 @@
+# Raises one with the page's own worker, without a browser.
+name: raise
+on:
+  workflow_dispatch:
+    inputs: { text: { default: "texts/rab.txt" }, size: { default: "0 80 900" } }
+  push: { branches: ["many-letters"] }
+permissions:
+  contents: read
+jobs:
+  raise:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { size: ["512 80 750", "0 64 750", "0 64 1200", "0 80 750"] }
+    steps:
+      - uses: actions/checkout@v7
+      - run: node measure/raise.mjs ${{ inputs.text || 'measure/ginga.txt' }} ${{ matrix.size }} "あなたは誰？" "愛してる" "さみしい"

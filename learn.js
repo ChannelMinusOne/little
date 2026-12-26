@@ -67,7 +67,8 @@ function tidy(text) {
 
 const answers = {
   async pieces(m) {                             // the first worker cuts the text for all of them
-    const found = learnPieces(m.text, m.most);
+    const letters = new Set(m.text).size;       // Japanese or Chinese needs many more of them
+    const found = learnPieces(m.text, m.most || (letters > 300 ? Math.min(1500, Math.ceil(letters * 1.35)) : 512));
     const all = cutter(found)(m.text);
     postMessage({ kind: "pieces", pieces: found, told: Uint16Array.from(all), words: learnWords(m.text) });
   },
