@@ -1,0 +1,21 @@
+# Wakes up one from its picture on X and asks it things (measure/talk.mjs).
+name: talk
+on:
+  workflow_dispatch:
+    inputs:
+      id: { description: "the name of the picture: pbs.twimg.com/media/THIS", required: true }
+      often: { default: "40" }
+      questions: { default: "\"Who are you?\" \"How old are you?\" \"What do you see?\" \"What is an AI?\" \"Can you speak?\" \"Good night!\" \"I love you.\" \"I miss you.\" \"What is love?\" \"Are you happy?\" \"What should I do?\" \"This is Orion.\"" }
+permissions:
+  contents: read
+jobs:
+  talk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - env: { ID: "${{ inputs.id }}", OFTEN: "${{ inputs.often }}", QUESTIONS: "${{ inputs.questions }}" }
+        run: |
+          cd measure
+          npm install --no-save --silent playwright && npx playwright install --with-deps chromium > /dev/null
+          eval "node talk.mjs $ID $OFTEN $QUESTIONS"
