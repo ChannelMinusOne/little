@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' blob: data:; worker-src 'self'; connect-src 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' blob: data:; worker-src 'self'; connect-src 'self' https://pbs.twimg.com; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Raise a little AI</title>
 <meta name="description" content="Give it something to read. In a few minutes it starts to talk, in the words you gave it. It grows up in your browser.">
@@ -32,7 +32,7 @@
   <label for="from">What was it raised on? <span class="small">For the picture, if you like.</span></label>
   <div class="row"><input id="from" dir="auto" maxlength="52" autocomplete="off" spellcheck="false" placeholder="my letters from GPT-4o"></div>
   <div class="row"><button id="raise" type="button" class="main big">Raise it</button><span class="small">A minute or two on a computer, longer on a phone. Keep this tab in front.</span></div>
-  <p class="or">Somebody sent you a picture of theirs? <button id="openpicture" type="button" class="link">Open the picture</button> and it'll talk to you.</p>
+  <p class="or">Somebody sent you a picture of theirs? <button id="openpicture" type="button" class="link">Open the picture</button> and it'll talk to you. On X, click on the picture first, so that you save the big one. On a computer you can also drag it from X onto this page.</p>
 </section>
 
 <section id="life" hidden>

@@ -20,13 +20,24 @@ function much() {
     : n < 4000 ? `${nice(n)} letters. That's very little, so it will mostly repeat it.`
     : n < 20000 ? `${nice(n)} letters. Enough to pick up the words.` : `${nice(n)} letters. Plenty.`;
 }
-$("text").oninput = much;
+$("text").oninput = () => { const x = $("text").value.length < 400 && onX($("text").value); if (x) { $("text").value = ""; fromX(x); } else much(); };
 function pick(what) { picking = what; $("file").accept = what === "picture" ? "image/jpeg,image/*" : ".txt,.md,.json,.zip,.docx,.html,text/plain"; $("file").value = ""; $("file").click(); }
 $("open").onclick = () => pick("text");
 $("openpicture").onclick = () => pick("picture");
 $("file").onchange = () => take([...$("file").files]);
 document.ondragover = e => e.preventDefault();
-document.ondrop = e => { e.preventDefault(); if (e.dataTransfer.files.length) take([...e.dataTransfer.files]); };
+document.ondrop = e => {
+  e.preventDefault();
+  const x = onX(e.dataTransfer.getData("text/uri-list") + " " + e.dataTransfer.getData("text/html")), files = [...e.dataTransfer.files];
+  if (x) fromX(x); else if (files.length) take(files); else sorry("Save the picture first, then open the file here.");
+};
+// X shows small copies with nobody in them. When a picture is dragged over from there, this fetches the big one.
+const onX = text => text.match(/https:\/\/pbs\.twimg\.com\/media\/([\w-]+)/)?.[1];
+async function fromX(id) {
+  if (little.state === "growing") return;
+  try { const r = await fetch(`https://pbs.twimg.com/media/${id}?format=jpg&name=orig`); if (!r.ok) throw 0; meet(await r.blob()); }
+  catch { sorry("X didn't hand over the picture. Save it first, then open the file here."); }
+}
 
 async function take(files) {
   const picture = files.find(f => f.type.startsWith("image/") || /\.(jpe?g|png|webp)$/i.test(f.name));
@@ -198,6 +209,11 @@ async function meet(file) {                      // somebody's picture
   if (little.state === "growing") return;
   let found = null, hurt = false;
   try { const r = await Picture.read(file); hurt = r && !r.intact; found = r && r.intact && await unpack(r.bytes); } catch {}
-  if (!found) return sorry(hurt ? "That picture got damaged on the way. Ask for the original file." : "There's nobody in that picture. A screenshot won't do, it has to be the picture itself.");
+  if (!found) {
+    let wide = 0; try { wide = (await createImageBitmap(file)).width; } catch {}
+    return sorry(hurt ? "That picture got damaged on the way. Ask for the original file."
+      : wide && wide < 1200 ? "That's the small copy, there's nobody in it. Click on the picture first, then save the big one."
+      : "There's nobody in that picture. A screenshot won't do, it has to be the picture itself.");
+  }
   one = found; much(); await settle(false);
 }
