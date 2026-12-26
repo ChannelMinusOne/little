@@ -33,7 +33,7 @@ if (what === "raise") {
   const text = (await readFile("../" + a, "utf8")).toLowerCase().match(/[a-z']+/g), book = " " + text.join(" ") + " ";
   const copied = line => { const w = line.toLowerCase().match(/[a-z']+/g) || []; let most = 0; for (let i = 0; i < w.length; i++) for (let j = i + most + 1; j <= w.length && book.includes(" " + w.slice(i, j).join(" ") + " "); j++) most = j - i; return most; };
   for (const [said] of Object.entries(await page.evaluate(async () => { const all = {}; for (let i = 0; i < 90; i++) all[await ask("")] = 1; return all; }))) for (const l of said.split("\n")) if (l.trim().length > 14 && l.trim().length < 90) console.log(String(copied(l)).padStart(3), "|", l.trim());
-  for (const q of ["Who are you?", "Are you alone?", "What do you see?", "Can you speak?", "I love you."]) for (let i = 0; i < 4; i++) console.log(">", q, "|", (await page.evaluate(x => ask(x), q)).trim().replace(/\n/g, " / "));
+  for (const q of ["Who are you?", "How old are you?", "What do you see?", "Can you speak?", "I love you.", "Good night!", "What is an AI?", "This is Orion."]) for (let i = 0; i < 6; i++) console.log(">", q, "|", (await page.evaluate(x => ask(x), q)).trim().replace(/\n/g, " / "));
   await save("seen/little.jpg");
 } else {
   const life = JSON.parse(await readFile("seen/life.json", "utf8")), chosen = page.waitForEvent("filechooser"); await page.click("#openpicture"); await (await chosen).setFiles("seen/little.jpg");
