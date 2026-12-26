@@ -81,7 +81,7 @@ const answers = {
     postMessage({ kind: "part", surprise, g }, [g.buffer]);
   },
   sum(m) {
-    view(G, N).set(m.g);
+    view(G, N).set(m.g); batch = m.batch; share = m.share;
     net.step(m.rate, .05, 1 - .9 ** m.step, 1 - .99 ** m.step, m.turn);
     if (m.say) postMessage({ kind: "babble", step: m.step, mark: m.mark, text: speak(cut("\n"), 32, m.free ? .7 : .6, m.step, out => out.trim() && out.trimStart().includes("\n"), m.free), w: view(W, N).slice() });
     if (m.more) answers.go();
@@ -91,8 +91,9 @@ const answers = {
   say(m) {                                      // it thinks of eight things and says the one it finds likeliest
     const start = cut("\n" + (m.text ? m.text.trim() + "\n" : "")); let best = "", most = -Infinity;
     for (let k = 0; k < (m.tries || 8); k++) {
-      const text = tidy(speak(start, 64, m.heat || .6, m.seed + k, whole));
-      const sure = speak.sure - (lately.includes(text.slice(0, 12)) ? 1 : 0);   // and it doesn't like to begin the same way twice
+      const text = tidy(speak(start, 64, m.heat || .7, m.seed + k, whole));
+      const heart = speak.sure > -.65;           // a line this easy is one it knows by heart, and it would rather say something of its own
+      const sure = speak.sure - (heart ? .6 : 0) - (lately.includes(text.slice(0, 12)) ? 1 : 0);   // it doesn't like to begin the same way twice, either
       if (text.length > 1 && sure > most) { most = sure; best = text; }
     }
     lately = [best.slice(0, 12), ...lately].slice(0, 12);
