@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       groups: { default: "[\"short\", \"scripts\", \"big\", \"files\", \"pictures\", \"phone\", \"speed\"]" }
+      ref: { default: "main" }
 permissions:
   contents: read
 jobs:
@@ -15,6 +16,7 @@ jobs:
       matrix: { group: "${{ fromJSON(inputs.groups) }}" }
     steps:
       - uses: actions/checkout@v7
+        with: { ref: "${{ inputs.ref }}" }
       - run: cd measure && npm install --no-save --silent playwright-core && python3 odd.py && node odd.mjs ${{ matrix.group }}
       - if: always()
         uses: actions/upload-artifact@v7
