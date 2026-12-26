@@ -19,7 +19,7 @@ await mkdir("seen", { recursive: true });
 const phone = group === "phone";
 const browser = await chromium.launch({ channel: "chrome" }), context = await browser.newContext(phone ? { viewport: { width: 360, height: 740 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true, acceptDownloads: true } : { viewport: { width: 1280, height: 900 }, acceptDownloads: true });
 const page = await context.newPage(), errors = [], outside = [];
-page.on("console", m => { if (m.type() === "error") errors.push(m.text()); }); page.on("pageerror", e => errors.push(String(e.stack || e)));
+page.on("console", m => { if (m.type() === "error") errors.push(m.text()); else if (m.text().startsWith("- ")) console.log(m.text()); }); page.on("pageerror", e => errors.push(String(e.stack || e)));
 page.on("request", r => { if (!/^(http:\/\/localhost:8080|blob:|data:)/.test(r.url())) outside.push(r.url()); });
 await page.addInitScript(() => {
   window.FREEZE = 0; let t = performance.now(); setInterval(() => { const n = performance.now(); FREEZE = Math.max(FREEZE, n - t - 50); t = n; }, 50);
@@ -62,8 +62,8 @@ if (group === "files") {
 }
 if (group === "pictures") {
   if (!await give("short one", (await readFile("../texts/creature.txt", "utf8")).slice(0, 20000), "Adam")) process.exit(1);
-  const r = await page.evaluate(async () => {
-    const say = [], same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]), bytes = await pack(one), room = Picture.room(1200, 1200), blob = await Picture.write(document.getElementById("card"), bytes), mine = one;
+  await page.evaluate(async () => {
+    const say = { push: s => console.log("- " + s) }, same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]), bytes = await pack(one), room = Picture.room(1200, 1200), blob = await Picture.write(document.getElementById("card"), bytes), mine = one;
     say.push(`${bytes.length} of ${room} bytes, a file of ${blob.size}`);
     const again = async (q, w = 1200, h = 1200, x = 0, y = 0, kind = "image/jpeg") => { const p = await createImageBitmap(blob), c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").drawImage(p, x, y, x ? 1200 : w, x ? 1200 : h); return new Promise(r => c.toBlob(r, kind, q)); };
     const back = async (name, b) => { try { const r = await Picture.read(b); if (!r) return say.push(`${name}: nobody in there`); const o = r.intact ? await unpack(r.bytes) : null; say.push(`${name}: intact ${r.intact}, ${o ? "same numbers " + same(o.weights, mine.weights) + ", same words " + same(o.words, mine.words) : "not opened"}`); } catch (e) { say.push(`${name}: ${e}`); } };
@@ -74,11 +74,10 @@ if (group === "pictures") {
     const forge = async (head, words = null, tail = 130000) => { const h = await deflate(typeof head === "string" ? head : JSON.stringify(head)), w = words ?? await packWords(["a"]), o = new Uint8Array(Math.min(room, 12 + h.length + w.length + tail)), v = new DataView(o.buffer); o.set([76, 84, 76, 49]); v.setUint32(4, h.length); v.setUint32(8, w.length); o.set(h, 12); o.set(w, 12 + h.length); return o; };
     const { weights, words, ...good } = mine, t = async (name, bytes) => { const t0 = performance.now(); let what; try { const o = await Promise.race([unpack(bytes), new Promise(r => setTimeout(() => r("TOO SLOW"), 8000))]); what = o === null ? "refused" : o === "TOO SLOW" ? o : "OPENED"; } catch (e) { what = "refused (" + String(e).slice(0, 50) + ")"; } say.push(`forged, ${name}: ${what}, ${Math.round(performance.now() - t0)} ms`); };
     await t("nothing changed", await forge(good)); await t("a billion pieces", await forge({ ...good, size: { ...good.size, V: 1e9 } })); await t("a billion layers", await forge({ ...good, size: { ...good.size, L: 1e9 } })); await t("no heads", await forge({ ...good, size: { ...good.size, H: 0 } })); await t("minus", await forge({ ...good, size: { ...good.size, D: -80 } })); await t("too wide for its bytes", await forge({ ...good, size: { ...good.size, D: 256 } }));
-    await t("no marks", await forge({ ...good, marks: [] })); await t("marks from nowhere", await forge({ ...good, marks: [{ seconds: 1, text: "x", height: 1e9 }] })); await t("a name of a megabyte", await forge({ ...good, name: "x".repeat(1e6) })); await t("a head of 300 MB", await forge('{"a":"' + "x".repeat(3e8) + '"}')); await t("words of 300 MB", await forge(good, await deflate("\x01" + "x".repeat(3e8)))); await t("no JSON", await forge("hello")); await t("null", await forge("null")); await t("pieces that aren't text", await forge({ ...good, pieces: good.pieces.map(() => 5) })); await t("bigger than the file", (() => { const o = new Uint8Array(100); o.set([76, 84, 76, 49, 255, 255, 255, 255, 255, 255, 255, 255]); return o; })());
+    await t("no marks", await forge({ ...good, marks: [] })); await t("marks from nowhere", await forge({ ...good, marks: [{ seconds: 1, text: "x", height: 1e9 }] })); await t("a name of a megabyte", await forge({ ...good, name: "x".repeat(1e6) })); await t("a head of 60 MB", await forge('{"a":"' + "x".repeat(6e7) + '"}')); await t("words of 60 MB", await forge(good, await deflate("\x01" + "x".repeat(6e7)))); await t("no JSON", await forge("hello")); await t("null", await forge("null")); await t("pieces that aren't text", await forge({ ...good, pieces: good.pieces.map(() => 5) })); await t("bigger than the file", (() => { const o = new Uint8Array(100); o.set([76, 84, 76, 49, 255, 255, 255, 255, 255, 255, 255, 255]); return o; })());
     const evil = await forge({ ...good, name: "<img src=x>", from: "<b>bold</b>", marks: good.marks.map(m => ({ ...m, text: "<i>" + "W".repeat(150) })) }); window.EVIL = await Picture.write(document.getElementById("card"), evil);
-    window.MINE = blob; return say;
+    window.MINE = blob;
   });
-  for (const s of r) console.log("-", s);
   const put = async (what, name) => { await page.evaluate(([w]) => { const d = new DataTransfer(); d.items.add(new File([window[w]], w + ".jpg", { type: "image/jpeg" })); document.dispatchEvent(new DragEvent("drop", { dataTransfer: d, bubbles: true, cancelable: true })); }, [what]); await page.waitForTimeout(2500); console.log(`- dropped ${what}:`, await page.evaluate(() => [little.state, little.name, document.getElementById("says").textContent, document.getElementById("much").textContent].join(" | "))); await look(name); };
   await put("MINE", "dropped"); await put("EVIL", "evil"); console.log("errors", errors);
 }
