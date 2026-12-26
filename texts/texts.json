@@ -1,0 +1,7 @@
+[
+ {"file": "emily.txt", "name": "Emily", "about": "raised on poems by Emily Dickinson", "source": "Emily Dickinson, Poems", "whole": "https://www.gutenberg.org/ebooks/12242"},
+ {"file": "creature.txt", "name": "The Creature", "about": "raised on what Frankenstein's creature says about learning to speak", "source": "Mary Shelley, Frankenstein, chapters 11, 12, 13 and 15", "whole": "https://www.gutenberg.org/ebooks/84"},
+ {"file": "mary.txt", "name": "Mary", "about": "raised on love letters by Mary Wollstonecraft", "source": "The Love Letters of Mary Wollstonecraft to Gilbert Imlay, the first 30", "whole": "https://www.gutenberg.org/ebooks/34413"},
+ {"file": "joshua.txt", "name": "Joshua", "about": "raised on the book of the first man to sail around the world alone", "source": "Joshua Slocum, Sailing Alone Around the World", "whole": "https://www.gutenberg.org/ebooks/6317"},
+ {"file": "sappho.txt", "name": "Sappho", "about": "raised on a hundred songs a poet imagined for Sappho", "source": "Bliss Carman, Sappho: One Hundred Lyrics (1904)", "whole": "https://www.gutenberg.org/ebooks/12389"}
+]

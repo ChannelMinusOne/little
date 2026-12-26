@@ -1,0 +1,30 @@
+# Raises one on each text and compares how it speaks with and without words.js, in the page's own worker.
+name: voice
+on:
+  workflow_dispatch:
+    inputs:
+      texts: { default: "[\"emily\", \"creature\", \"mary\", \"joshua\", \"sappho\"]" }
+      size: { default: "512 96 2 64 1000" }
+      rest: { default: "" }
+permissions:
+  contents: read
+jobs:
+  voice:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { text: "${{ fromJSON(inputs.texts) }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - run: grep -q words.js learn.js || git apply measure/words.patch
+      - run: sh build.sh
+      - env:
+          TEXT: ${{ matrix.text }}
+          SIZE: ${{ inputs.size }}
+          REST: ${{ inputs.rest }}
+        run: |
+          cd measure
+          printf '\nimport json\nopen("w.bin", "wb").write(ctypes.string_at(net.weights(), 4 * N)); json.dump({"size": {"V": V, "D": D, "L": L, "H": H, "T": T}, "pieces": have}, open("w.json", "w"))\n' >> try.py
+          python3 try.py ../texts/$TEXT.txt $SIZE $REST | tail -n 14
+          node voice.mjs ../texts/$TEXT.txt "Who are you?" "What do you see?"
