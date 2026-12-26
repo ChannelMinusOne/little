@@ -1,5 +1,5 @@
 // Gives the page what it doesn't expect: nothing, one letter, emoji, Chinese, five megabytes, damaged and hostile pictures.
-//   node odd.mjs short|scripts|big|files|pictures|phone|speed
+//   node odd.mjs short|scripts|big|files|pictures|link|phone|speed
 import { chromium } from "playwright-core";
 import { createServer } from "node:http";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
@@ -80,6 +80,13 @@ if (group === "pictures") {
   });
   const put = async (what, name) => { await page.evaluate(([w]) => { const d = new DataTransfer(); d.items.add(new File([window[w]], w + ".jpg", { type: "image/jpeg" })); document.dispatchEvent(new DragEvent("drop", { dataTransfer: d, bubbles: true, cancelable: true })); }, [what]); await page.waitForTimeout(2500); console.log(`- dropped ${what}:`, await page.evaluate(() => [little.state, little.name, document.getElementById("says").textContent, document.getElementById("much").textContent].join(" | "))); await look(name); };
   await put("MINE", "dropped"); await put("EVIL", "evil"); console.log("errors", errors);
+}
+if (group === "link") {                          // /little/#<the picture's name on X>
+  if (!await give("short one", (await readFile("../texts/rab.txt", "utf8")).slice(0, 20000), "Rab")) process.exit(1);
+  const got = page.waitForEvent("download"); await page.click("#save"); await (await got).saveAs("seen/link.jpg"); const jpg = await readFile("seen/link.jpg"), asked = [];
+  await context.route("https://pbs.twimg.com/**", r => { asked.push(r.request().url()); return r.request().url().includes("HaeTESTxIAAabc_") ? r.fulfill({ body: jpg, contentType: "image/jpeg", headers: { "access-control-allow-origin": "*" } }) : r.fulfill({ status: 404, body: "" }); });
+  for (const h of ["HaeTESTxIAAabc_", "HaeNOTHERExxxx", "short", "<script>", "a".repeat(300)]) { await page.goto("about:blank"); errors.length = asked.length = 0; const t0 = Date.now(); await page.goto("http://localhost:8080/little/#" + h); await page.waitForFunction(() => little.state === "grown" && little.card, null, { timeout: 6000 }).catch(() => {}); console.log(`- #${h.slice(0, 20)}: ${Date.now() - t0} ms |`, await page.evaluate(() => [little.state, little.name, document.getElementById("says").textContent, document.getElementById("much").textContent].join(" | ")), asked, errors.slice(0, 3)); if (h.startsWith("HaeT")) await look("woken"); }
+  await page.evaluate(() => { location.hash = "#HaeTESTxIAAabc_"; }); await page.waitForTimeout(3000); console.log("- the address changed on the open page:", await page.evaluate(() => little.state + " " + little.name));
 }
 if (group === "phone") {
   await home(); await look("start"); const wide = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth); console.log("- start,", await wide(), "px too wide"); await page.click("#samples button:has-text('Emily')"); await page.waitForTimeout(400); await page.fill("#name", "Wilhelmina Maxim"); await look("picked", false); await page.click("#raise");
