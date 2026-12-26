@@ -113,7 +113,7 @@ async function raise(text, name, from) {
       for (let k = 1; k < CREW; k++) { const g = parts[k][1].g; surprise += parts[k][1].surprise; for (let i = 0; i < all.length; i++) all[i] += g[i]; }
       surprise /= CREW; now = step ? .95 * now + .05 * surprise : surprise; if (!step) first = surprise;
       const back = parts; parts = []; step++;
-      if (step === 20) { const pace = seconds() / 20; steps = Math.max(500, Math.min(1200, Math.round(170 / pace))); if (text.length < 4000) steps = 500; }
+      if (step === 20) { const pace = seconds() / 20; steps = Math.round(Math.max(400, Math.min(180 / pace, 600 + text.length / 100, 3000))); }   // more to read, more time
       const part = steps ? step / steps : step / 1200, t = seconds();
       const slope = Math.min(1, step / 40) * (.05 + .95 * .5 * (1 + Math.cos(Math.PI * Math.min(1, part))));
       const last = steps > 0 && step >= steps, mark = part >= PLACES[place];
