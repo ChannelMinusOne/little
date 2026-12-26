@@ -3,7 +3,7 @@
 // Words with anything but letters in them, and words that came only once, aren't kept: no addresses, numbers or passwords.
 // Scripts that are written without spaces have no words to look up, their letters stay free.
 const FREE = "\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}\\p{Script=Thai}\\p{Script=Lao}\\p{Script=Khmer}\\p{Script=Myanmar}";
-const ONE = `(?![${FREE}])\\p{L}`, LETTERS = new RegExp(`(?:${ONE})(?:${ONE}|\\p{M})*(?:['’](?:${ONE})(?:${ONE}|\\p{M})*)*`, "gu"), LETTER = new RegExp(ONE, "u"), MARK = /\p{M}/u;
+const ONE = `(?![${FREE}])\\p{L}`, LETTERS = new RegExp(`(?:${ONE})(?:${ONE}|\\p{M})*(?:['’-](?:${ONE})(?:${ONE}|\\p{M})*)*`, "gu"), LETTER = new RegExp(ONE, "u"), MARK = /\p{M}/u;
 
 function learnWords(text, most = 6000) {
   const seen = new Map(), any = new Map();      // `any`: the same word with small or capital letters
@@ -16,15 +16,14 @@ function learnWords(text, most = 6000) {
 // const listen = guard(words); then for every line of speech: const mouth = listen();
 // mouth.may(piece): could this come next?  mouth.took(piece): it did.  mouth.open(): it is in the middle of a word.
 function guard(words) {
-  const whole = new Set(words), start = new Set([""]);
+  const whole = new Set([...words, "'", "-"]), start = new Set([""]);
   for (const w of words) for (let i = 1; i <= w.length; i++) start.add(w.slice(0, i));
-  const quote = c => c === "'" || c === "’";
   const after = (w, piece) => {                 // the word it is in after this piece, or null if that can't be
     for (const c of piece) {
-      if (!LETTER.test(c) && !quote(c) && !(w && MARK.test(c))) { if (w && !whole.has(w)) return null; w = ""; continue; }
       if (start.has(w + c)) { w += c; continue; }
-      if (quote(c) && (!w || whole.has(w))) { w = ""; continue; }   // a quotation mark, not part of a word
-      return null;
+      if (LETTER.test(c) || w && MARK.test(c) || w && !whole.has(w)) return null;
+      // the word is over; right behind a closing quotation mark or a hyphen there can't be another one, but "--" is a dash
+      w = !w || c === "-" && w === "-" ? "" : c === "'" || c === "’" ? "'" : c === "-" ? "-" : "";
     }
     return w;
   };
