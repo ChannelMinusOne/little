@@ -1,0 +1,17 @@
+# little.c -> little.wasm, committed so that the page needs no build step.
+name: build
+on:
+  workflow_dispatch:
+  push: { paths: ["little.c", "build.sh"] }
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: sh build.sh
+      - run: |
+          git config user.name "Channel -1"; git config user.email "ChannelMinusOne@users.noreply.github.com"
+          git add little.wasm; git diff --cached --quiet || { git commit -qm "little.wasm from little.c"; git pull -q --rebase; git push -q; }

@@ -1,0 +1,27 @@
+# Raises several of them side by side to see which size learns to talk best in the time a visitor will wait.
+name: try
+on:
+  workflow_dispatch:
+    inputs:
+      text: { default: "dickinson.txt" }
+      sizes: { default: "[\"512 96 2 64 1000\"]" }
+      rest: { default: "" }
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { size: "${{ fromJSON(inputs.sizes) }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - run: sh build.sh
+      - env:
+          TEXT: ${{ inputs.text }}
+          SIZE: ${{ matrix.size }}
+          REST: ${{ inputs.rest }}
+        run: |
+          cd measure
+          for t in $TEXT; do echo "##### $t | $SIZE $REST"; python3 try.py ../$t $SIZE $REST; done
