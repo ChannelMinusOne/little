@@ -1,0 +1,37 @@
+# Films one growing up (measure/film.mjs). First run without a line: it raises one and lists what it says.
+# Second run with a line and the first run's number: it writes that line on the frame and makes the film.
+name: film
+on:
+  workflow_dispatch:
+    inputs:
+      text: { default: "texts/creature.txt" }
+      name: { default: "The Creature" }
+      line: { default: "" }
+      run: { default: "" }
+      copies: { default: "[1]" }
+permissions:
+  contents: read
+  actions: read
+jobs:
+  film:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { copy: "${{ fromJSON(inputs.copies) }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - run: cd measure && npm install --no-save --silent playwright-core
+      - if: inputs.line == ''
+        env: { TEXT: "${{ inputs.text }}", NAME: "${{ inputs.name }}" }
+        run: cd measure && node film.mjs raise "$TEXT" "$NAME"
+      - if: inputs.line != ''
+        uses: actions/download-artifact@v8
+        with: { name: "raise-${{ matrix.copy }}", run-id: "${{ inputs.run }}", github-token: "${{ github.token }}", path: measure/seen }
+      - if: inputs.line != ''
+        env: { LINE: "${{ inputs.line }}" }
+        run: |
+          which ffmpeg || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg > /dev/null; }
+          cd measure && node film.mjs draw "$LINE"
+      - uses: actions/upload-artifact@v7
+        with: { name: "${{ inputs.line == '' && 'raise' || 'film' }}-${{ matrix.copy }}", path: measure/seen, retention-days: 5 }
